@@ -1,0 +1,126 @@
+# OpenFamily for one family, on a server reachable from the internet.
+#
+# Differences from the docker-compose.yml at the root of the repository:
+#   - the official ready-made images are used, so nothing is built on the server
+#   - nothing is published to the internet: the web pages are on 127.0.0.1 only,
+#     where the Caddy already running on this server picks them up
+#     (scripts/add-to-caddy.sh); the API and the database are not published
+#   - every container has a memory limit and a limited log size; the limits add
+#     up to 496 MB, to fit a server with 1 GB of memory and 1 GB of swap
+#
+# Settings come from the .env file next to this one (scripts/init-env.sh makes it).
+name: openfamily
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *common
+    image: postgres:16-alpine
+    container_name: openfamily-db
+    mem_limit: 160m
+    # Sized for a server with 1 GB of memory. PostgreSQL's own default sets
+    # aside 128 MB for its cache, more than a family's data needs.
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=40, -c, maintenance_work_mem=32MB]
+    environment:
+      POSTGRES_DB: openfamily
+      POSTGRES_USER: openfamily
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openfamily -d openfamily"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  server:
+    <<: *common
+    image: ghcr.io/nexaflowfrance/openfamily-server:${OPENFAMILY_VERSION:?missing in .env}
+    container_name: openfamily-server
+    mem_limit: 288m
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=192
+      SERVER_PORT: 3001
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: openfamily
+      POSTGRES_USER: openfamily
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+      JWT_SECRET: ${JWT_SECRET:?run scripts/init-env.sh first}
+      TZ: ${TZ:-Europe/Berlin}
+      APP_PUBLIC_URL: https://${DOMAIN:?missing in .env}
+      CORS_ORIGINS: https://${DOMAIN}
+      # Closed unless .env says "true", so a mistake never opens sign-ups.
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      # Integrations, AI and webhooks may not call private addresses, which
+      # keeps them away from the other apps on this server.
+      INTEGRATIONS_BLOCK_PRIVATE_IPS: ${INTEGRATIONS_BLOCK_PRIVATE_IPS:-true}
+      # Optional e-mail (invitations, password reset). Empty = off.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    networks: [app, db]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # A small server can be slow to start. This is a maximum, not a wait.
+      start_period: 120s
+
+  client:
+    <<: *common
+    image: ghcr.io/nexaflowfrance/openfamily-client:${OPENFAMILY_VERSION:?missing in .env}
+    container_name: openfamily-client
+    mem_limit: 48m
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - ./nginx/00-real-ip.conf:/etc/nginx/conf.d/00-real-ip.conf:ro
+    ports:
+      # This server only. Caddy adds HTTPS and is the way in from outside.
+      - "127.0.0.1:${APP_PORT:-3080}:80"
+    networks: [app]
+    depends_on:
+      server:
+        condition: service_healthy
+        # nginx keeps the server's address from when it started.
+        restart: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  # Web pages and API. The API needs the internet to send push notifications.
+  app:
+    name: openfamily-app
+  # API and database only, with no way in or out.
+  db:
+    name: openfamily-db
+    internal: true
+
+volumes:
+  postgres-data:
