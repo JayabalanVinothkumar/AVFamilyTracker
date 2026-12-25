@@ -139,7 +139,7 @@ scripts/backup.sh && docker compose pull postgres && scripts/start.sh
 
 ## Back up and restore
 
-A backup runs every night at 03:15 server time and the last 14 are kept. Its log is `~/openfamily-backups/backup.log`.
+A compressed backup runs every night at 03:15 server time. Right after it, backups older than 30 days are deleted. If a backup fails, nothing is deleted. Its log is `~/openfamily-backups/backup.log`.
 
 These backups are on the same server. Now and then, copy them to your own computer (run this there, not on the server):
 
@@ -151,7 +151,7 @@ To put a backup back, which **replaces all current data**:
 
 ```bash
 ls ~/openfamily-backups
-scripts/restore.sh ~/openfamily-backups/openfamily-nightly-DATE.dump
+scripts/restore.sh ~/openfamily-backups/openfamily-nightly-DATE.dump.gz
 ```
 
 It asks you to type `RESTORE`, and saves the current data first.

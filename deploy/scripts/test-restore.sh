@@ -4,7 +4,7 @@
 # Usage: scripts/test-restore.sh [file]   (default: the newest backup)
 . "$(dirname "$0")/lib.sh"
 need_env
-file="${1:-$(find "$BACKUP_DIR" -maxdepth 1 -name 'openfamily-*.dump' -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)}"
+file="${1:-$(list_backups '*' | xargs -r -d '\n' ls -t | head -n 1)}"
 [ -f "$file" ] || die "No backup found. Run scripts/backup.sh first."
 test_db="${DB}_restoretest"
 trap 'psql_admin -q -c "DROP DATABASE IF EXISTS $test_db WITH (FORCE)" >/dev/null 2>&1 || true' EXIT

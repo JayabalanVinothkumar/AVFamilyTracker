@@ -32,10 +32,17 @@ healthy() {
 
 psql_admin() { dc exec -T -e PGOPTIONS=--client-min-messages=warning postgres psql -X -v ON_ERROR_STOP=1 -U openfamily -d postgres "$@"; }
 
+# Backups, oldest first by file name date within a kind. Older ones end in .dump.
+list_backups() { # kind, or '*' for all
+    find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "openfamily-$1-*.dump.gz" -o -name "openfamily-$1-*.dump" \) 2>/dev/null | sort
+}
+# Unpacks a backup. -f lets the older, unzipped files through as they are.
+read_dump() { gzip -dcf < "$1"; }
+
 # Loads a dump into a new, separate database. The live one is not touched.
 load_dump() { # file database
     psql_admin -q -c "DROP DATABASE IF EXISTS $2 WITH (FORCE)" -c "CREATE DATABASE $2 OWNER openfamily"
-    dc exec -T postgres pg_restore --exit-on-error --no-owner -U openfamily -d "$2" < "$1"
+    read_dump "$1" | dc exec -T postgres pg_restore --exit-on-error --no-owner -U openfamily -d "$2"
 }
 
 # Replaces the live database with a dump. The dump is loaded next to the live

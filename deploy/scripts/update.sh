@@ -16,7 +16,7 @@ fi
 say "Updating from $old to $new"
 OPENFAMILY_VERSION="$new" dc pull server client || die "Download failed. Nothing was changed."
 "$DEPLOY_DIR/scripts/backup.sh" before-update
-backup="$(find "$BACKUP_DIR" -maxdepth 1 -name 'openfamily-before-update-*.dump' | sort -r | head -n 1)"
+backup="$(list_backups before-update | tail -n 1)"
 
 env_set OPENFAMILY_VERSION "$new"
 if start_and_wait && healthy; then

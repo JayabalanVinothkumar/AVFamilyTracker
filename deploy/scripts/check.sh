@@ -17,7 +17,7 @@ if [ -z "$published" ]; then ok "no container is open to the outside (not the ap
 if app_get /api/auth/config | grep '"passwordSignup":false' >/dev/null; then ok "sign-ups are closed"
 else no "sign-ups are open: once your account exists, run scripts/registration.sh close"; fi
 
-last="$(find "$BACKUP_DIR" -maxdepth 1 -name 'openfamily-*.dump' -mtime -2 2>/dev/null | sort | tail -n 1)"
+last="$(list_backups '*' | xargs -r -d '\n' -I{} find {} -mtime -2 | tail -n 1)"
 if [ -n "$last" ]; then ok "a backup from the last two days exists"; else no "no recent backup in $BACKUP_DIR"; fi
 if crontab -l 2>/dev/null | grep '# openfamily-backup$' >/dev/null; then ok "the nightly backup is scheduled"; else no "no nightly backup: run scripts/install-cron.sh"; fi
 

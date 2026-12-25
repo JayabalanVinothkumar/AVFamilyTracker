@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Replaces ALL current data with a backup. Asks first, and saves the current
-# data before. Usage: scripts/restore.sh file.dump
+# data before. Usage: scripts/restore.sh file.dump.gz
 . "$(dirname "$0")/lib.sh"
 need_env
 file="${1:-}"
-[ -f "$file" ] || die "Usage: scripts/restore.sh file.dump   (files are in $BACKUP_DIR)"
+[ -f "$file" ] || die "Usage: scripts/restore.sh file.dump.gz   (files are in $BACKUP_DIR)"
 say "This replaces everything in OpenFamily with: $file"
 read -r -p "Type RESTORE to go on: " answer
 [ "$answer" = RESTORE ] || die "Nothing was changed."
