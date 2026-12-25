@@ -129,7 +129,7 @@ The family sees **VA Family Tracker**, and **VA Family** under the Home Screen i
 
 To change the name, edit the two lines under `x-name` in `deploy/docker-compose.yml` (letters, digits and spaces only) and the name in `deploy/nginx/01-family-icon.conf`, then run `scripts/start.sh && docker restart openfamily-client`.
 
-OpenFamily still appears in the copyright line on the sign-in page and in the Settings card about supporting that project, because they are about the original authors. On the server, the containers, the database, the folders and the backups also keep that name. If the old name shows up in a new place after an update, nothing is broken: that text is new or has changed.
+OpenFamily still appears in the Settings card about supporting that project. The authors' copyright line is there too, instead of on the sign-in page: the AGPL licence asks to keep it. On the server, the containers, the database, the folders and the backups also keep that name. If the old name shows up in a new place after an update, nothing is broken: that text is new or has changed.
 
 A phone keeps the name it got when the app was added. Delete the app and add it again to see the new one, or on iPhone type the name when you add it.
 

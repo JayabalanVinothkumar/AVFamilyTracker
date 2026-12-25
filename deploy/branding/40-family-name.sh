@@ -4,9 +4,10 @@
 # and the name is back after every update. APP_NAME and APP_SHORT_NAME come
 # from docker-compose.yml. Running it twice changes nothing more.
 #
-# What keeps the name OpenFamily: the copyright line on the sign-in page, the
-# card in Settings that asks for support for the OpenFamily project, and
-# addresses such as github.com/NexaFlowFrance/OpenFamily.
+# What keeps the name OpenFamily: the card in Settings about the OpenFamily
+# project, and addresses such as github.com/NexaFlowFrance/OpenFamily. The
+# authors' copyright line moves from the sign-in page to that card. The licence
+# (AGPL-3.0) asks to keep such notices, so please move it rather than delete it.
 web="${WEB_ROOT:-/usr/share/nginx/html}"
 
 rename() {
@@ -38,6 +39,10 @@ rename() {
                 gsub(/OpenFamily/, name)
                 gsub(/\001/, "OpenFamily")
             }
+            /sponsorGithub/ && match($0, /subtitle:"[^"\\]*"/) {
+                end = RSTART + RLENGTH - 1
+                $0 = substr($0, 1, end - 1) " © OpenFamily, NexaFlow (AGPL-3.0)." substr($0, end)
+            }
             # The big title on the sign-in page is in two colours: "Open", "Family".
             /\["Open",/ && /children:"Family"$/ {
                 first = name; sub(/ .*/, "", first)
@@ -48,6 +53,10 @@ rename() {
             { print }' > /tmp/renamed || return 1
         # Less the X and nothing else.
         head -c "$(($(wc -c < /tmp/renamed) - 1))" /tmp/renamed > "$f" || return 1
+    done
+
+    for f in "assets/$tag"/index*.css; do
+        printf '\np:has(> a[href="https://nexaflow.fr"]){display:none}\n' >> "$f" || return 1
     done
 
     sed -i -E "s#assets/(n[0-9a-f]{8}/)?#assets/$tag/#g" sw.js index.html || return 1
