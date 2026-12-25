@@ -11,6 +11,14 @@
 # Settings come from the .env file next to this one (scripts/init-env.sh makes it).
 name: openfamily
 
+# The name the family sees (branding/). Letters, digits and spaces only. The
+# short one is for the Home Screen, which cuts long names off; the iPhone takes
+# it from nginx/01-family-icon.conf. Containers, database and backups keep the
+# name openfamily, so nothing about the data changes.
+x-name: &name
+  APP_NAME: VA Family Tracker
+  APP_SHORT_NAME: VA Family
+
 x-common: &common
   restart: unless-stopped
   logging:
@@ -49,8 +57,9 @@ services:
     container_name: openfamily-server
     mem_limit: 288m
     environment:
+      <<: *name
       NODE_ENV: production
-      NODE_OPTIONS: --max-old-space-size=192
+      NODE_OPTIONS: --max-old-space-size=192 --require=/family/server-name.cjs
       SERVER_PORT: 3001
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
@@ -76,6 +85,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
+    volumes:
+      - ./branding/server-name.cjs:/family/server-name.cjs:ro
     networks: [app, db]
     depends_on:
       postgres:
@@ -94,6 +105,7 @@ services:
     container_name: openfamily-client
     mem_limit: 48m
     environment:
+      <<: *name
       TZ: ${TZ:-Europe/Berlin}
     volumes:
       - ./nginx/00-real-ip.conf:/etc/nginx/conf.d/00-real-ip.conf:ro
@@ -104,6 +116,9 @@ services:
       - ./icons/icon-512.png:/usr/share/nginx/html/icon-512.png:ro
       - ./icons/favicon-32x32.png:/usr/share/nginx/html/favicon-32x32.png:ro
       - ./icons/favicon-16x16.png:/usr/share/nginx/html/favicon-16x16.png:ro
+      # The logo inside the app. The original has the old name in the picture.
+      - ./icons/app-logo.png:/usr/share/nginx/html/OpenFamily.png:ro
+      - ./branding/40-family-name.sh:/docker-entrypoint.d/40-family-name.sh:ro
       # The calendar as a second app on the Home Screen, added from /calendar.
       - ./icons/calendar-manifest.json:/usr/share/nginx/html/calendar-manifest.json:ro
       - ./icons/calendar-touch-icon.png:/usr/share/nginx/html/calendar-touch-icon.png:ro

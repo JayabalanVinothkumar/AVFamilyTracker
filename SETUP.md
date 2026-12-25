@@ -1,6 +1,6 @@
-# Our family's OpenFamily server
+# VA Family Tracker: our family's server
 
-This is the official [OpenFamily](https://github.com/NexaFlowFrance/OpenFamily) (AGPL-3.0), unchanged, with all its sections, plus the server setup in `deploy/`. The licence and copyright notices stay as they are.
+This is the official [OpenFamily](https://github.com/NexaFlowFrance/OpenFamily) (AGPL-3.0) under our own name and icon, with all its sections, plus the server setup in `deploy/`. The licence and copyright notices stay as they are.
 
 The server downloads the official ready-made images, so nothing is built on it.
 
@@ -103,7 +103,7 @@ Do the same with port 3080. It must fail too.
 **iPhone** (iOS 16.4 or later)
 1. Open the address in **Safari**.
 2. Tap **Share**, then **Add to Home Screen**, then **Add**. If there is an **Open as Web App** switch, leave it on.
-3. Open OpenFamily **from the new icon** and sign in.
+3. Open the app **from the new icon** and sign in.
 4. Go to **Settings**, **Push notifications**, **Enable notifications**, then **Allow**.
 
 On an iPhone, notifications only work in the app opened from the Home Screen, not in a Safari tab.
@@ -122,6 +122,16 @@ On an iPhone, notifications only work in the app opened from the Home Screen, no
 The pictures are in `deploy/icons` and replace the ones that come with OpenFamily, also after updates. To use another picture, replace the PNG files (same names and sizes, no transparent corners), raise the number in `deploy/nginx/01-family-icon.conf`, then run `scripts/start.sh && docker restart openfamily-client`.
 
 A phone keeps the icon it got when the app was added. Delete the app from the Home Screen and add it again to see the new one. The family's data is on the server and stays, but you sign in and enable notifications again.
+
+## The app name
+
+The family sees **VA Family Tracker**, and **VA Family** under the Home Screen icon, where long names are cut off. The name is put in each time the containers start, by the two files in `deploy/branding`, so it also stays after updates. The logo inside the app is `deploy/icons/app-logo.png`.
+
+To change the name, edit the two lines under `x-name` in `deploy/docker-compose.yml` (letters, digits and spaces only) and the name in `deploy/nginx/01-family-icon.conf`, then run `scripts/start.sh && docker restart openfamily-client`.
+
+OpenFamily still appears in the copyright line on the sign-in page and in the Settings card about supporting that project, because they are about the original authors. On the server, the containers, the database, the folders and the backups also keep that name. If the old name shows up in a new place after an update, nothing is broken: that text is new or has changed.
+
+A phone keeps the name it got when the app was added. Delete the app and add it again to see the new one, or on iPhone type the name when you add it.
 
 ## The calendar as its own app
 
