@@ -339,7 +339,7 @@ button.grow { align-self: stretch; align-content: center; }
 .plain-list { padding: 8px 0 8px 1.2rem; display: grid; gap: 6px; }
 .row.stack { display: grid; gap: 8px; padding-block: 12px; } select.plain { min-height: 44px; max-width: 60%; border: 0; border-radius: 10px; background: var(--press); padding: 0 12px; font-weight: 550; }
 .hints summary { color: var(--rose); font-weight: 600; font-size: .92rem; cursor: pointer; padding: 6px 0; } .hints ul { padding-left: 1.2rem; display: grid; gap: 6px; font-size: .92rem; }
-.accent-coral { --c: #c8264f; } .accent-blue { --c: #1f66c7; } .accent-green { --c: #1b7a4b; } .accent-violet { --c: #6236c4; } .accent-orange { --c: #b4500b; } .accent-slate { --c: #4a5a70; }
+.accent-coral { --c: #c8264f; } .accent-blue { --c: #1f66c7; } .accent-green { --c: #1b7a4b; } .accent-violet { --c: #6236c4; } .accent-orange { --c: #b4500b; } .accent-phone { --c: linear-gradient(135deg, #4285f4, #34a853 50%, #fbbc04); } .accent-slate { --c: #4a5a70; }
 .wide-only { display: none; }
 .link.arrange { display: block; margin: 28px auto 0; } .check-line { display: flex; align-items: center; gap: 14px; min-height: 44px; } .check-line input { width: 24px; height: 24px; accent-color: var(--rose); flex: none; }
 

@@ -30,6 +30,7 @@ type note struct {
 	Title, Body line
 	Open        string // where a tap leads
 	Tag         string // a newer note with the same tag replaces the old one
+	mark        string // of a reminder, see remindersBetween
 }
 
 type phone struct{ endpoint, p256dh, auth, app string }
@@ -217,7 +218,7 @@ func (s *server) notify(n note, topic string, people []string) {
 		title, text := n.Title(lang), n.Body(lang)
 		if topic != "test" {
 			// Fails for people without a sign-in, who have no list either.
-			_, _ = s.db.Exec("INSERT INTO news(id,person,title,body,open,at) VALUES(?,?,?,?,?,?)", newID(), p, title, text, n.Open, s.now().UnixMilli())
+			_, _ = s.db.Exec("INSERT INTO news(id,person,title,body,open,at,topic,mark) VALUES(?,?,?,?,?,?,?,?)", newID(), p, title, text, n.Open, s.now().UnixMilli(), topic, n.mark)
 			s.changed("news")
 		}
 		rows, err := s.db.Query("SELECT f.endpoint,f.p256dh,f.auth,f.app,l.wants FROM phones f JOIN logins l ON l.person=f.person WHERE f.person=?", p)
@@ -265,6 +266,7 @@ func (s *server) notifyOnce(key string, n note, topic string, people []string) {
 		return
 	}
 	if k, _ := res.RowsAffected(); k == 1 {
+		n.mark = key
 		s.notify(n, topic, people)
 	}
 }

@@ -12,6 +12,9 @@ Written from scratch. It shares no code with any other family app, and this bran
 | `auth.go` | Passwords, sign-ins, invite links |
 | `events.go`, `rule.go`, `ics.go` | Calendar, repeating dates, calendar files |
 | `money.go`, `cost.go` | Budget, in whole cents, and what an event costs |
+| `movein.go` | Moving in from the family's earlier app, with a preview |
+| `phone.go` | What the Android app asks for: news, the reminders of the next two days, outside sign-in |
+| `android/` | The Android app: a window for the server, with its own reminders. Built by `tools/android.sh` |
 | `family.go` | Family settings, points, labels, posts, requests to join, import and export |
 | `fetch.go` | Recipes from a web page, names of scanned barcodes |
 | `mail.go`, `secret.go` | E-mails for invites and forgotten passwords, encrypted settings |
@@ -37,6 +40,22 @@ Written from scratch. It shares no code with any other family app, and this bran
 ## Pack it for a server
 
     tools/build.sh            # dist/va-family-<version>.tar.gz
+
+## The Android app
+
+    tools/android.sh <framework.jar> <key folder>     # dist/va-family-<version>.apk
+
+The script's first lines say what it needs. The key in the key folder signs the app. It never belongs in this repository, and phones only accept updates signed with the same one. An iPhone needs no such app: add the page to the Home Screen.
+
+The app asks for the address of the server. Reminders come to the minute, because the phone gets those of the next two days in advance. Everything else comes about every 15 minutes, without any service of Google in between.
+
+## Languages
+
+`node tools/texts.mjs` lists what a language lacks. The texts are in `web/app/lang/` (screens) and `web/server-lang/` (notifications, e-mails), with the English text as the key.
+
+## Moving in
+
+Settings, "Import a file" takes the export of the earlier app too. It first shows what would come over and asks who is who. The same file, or a newer one, can be imported again without doubles.
 
 ## On the server
 

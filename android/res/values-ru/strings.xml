@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where">Где живёт приложение вашей семьи?</string>
+    <string name="example">family.example.com</string>
+    <string name="connect">Подключиться</string>
+    <string name="connecting">Подключение …</string>
+    <string name="no_address">Это не адрес.</string>
+    <string name="not_safe">Вне дома адрес должен начинаться с https://</string>
+    <string name="no_answer">По этому адресу не отвечает приложение VA Family.</string>
+    <string name="unreachable">Сервер вашей семьи сейчас недоступен.</string>
+    <string name="again">Попробовать ещё раз</string>
+    <string name="change">Изменить адрес</string>
+    <string name="cancel">Отмена</string>
+    <string name="reminders">Напоминания</string>
+    <string name="news">Новости семьи</string>
+</resources>

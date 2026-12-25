@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where">On viu l’app de la teva família?</string>
+    <string name="example">familia.example.com</string>
+    <string name="connect">Connecta</string>
+    <string name="connecting">S’està connectant …</string>
+    <string name="no_address">Això no és una adreça.</string>
+    <string name="not_safe">Fora de casa, l’adreça ha de començar per https://</string>
+    <string name="no_answer">Cap app VA Family respon en aquesta adreça.</string>
+    <string name="unreachable">Ara no es pot arribar al servidor de la teva família.</string>
+    <string name="again">Torna-ho a provar</string>
+    <string name="change">Canvia l’adreça</string>
+    <string name="cancel">Cancel·la</string>
+    <string name="reminders">Recordatoris</string>
+    <string name="news">Novetats de la família</string>
+</resources>

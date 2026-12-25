@@ -68,18 +68,48 @@ func reached(now, at time.Time, changedAt int64) bool {
 	return !at.After(now) && now.Sub(at) < grace && at.UnixMilli() >= changedAt-60_000
 }
 
+// A reminder is what the clock will say to somebody at a moment.
+type reminder struct {
+	at      time.Time
+	mark    string // the same reminder has the same mark, so it comes once
+	note    note
+	topic   string
+	who     []string
+	changed int64 // when its event or task was last changed
+}
+
 func (s *server) remind() error {
 	now := s.now()
-	events, err := s.loadEvents()
+	list, err := s.remindersBetween(now.Add(-grace), now, now)
 	if err != nil {
 		return err
+	}
+	for _, r := range list {
+		if reached(now, r.at, r.changed) {
+			s.notifyOnce(r.mark, r.note, r.topic, r.who)
+		}
+	}
+	return nil
+}
+
+// remindersBetween finds the reminders of a stretch of time. The texts are
+// meant for the moment they are read: at the reminder, but not before "now".
+func (s *server) remindersBetween(from, to, now time.Time) ([]reminder, error) {
+	var out []reminder
+	add := func(r reminder) {
+		if !r.at.Before(from) && !r.at.After(to) {
+			out = append(out, r)
+		}
+	}
+	events, err := s.loadEvents()
+	if err != nil {
+		return nil, err
 	}
 	outside, err := s.outsideEvents(true)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	events = append(events, outside...)
-	for _, e := range events {
+	for _, e := range append(events, outside...) {
 		if len(e.reminders) == 0 {
 			continue
 		}
@@ -88,26 +118,29 @@ func (s *server) remind() error {
 			most, least = max(most, m), min(least, m)
 		}
 		// All-day reminders count from midnight; a negative number is later that day.
-		from, to := now.Add(-grace+time.Duration(least)*time.Minute), now.Add(time.Duration(most)*time.Minute+25*time.Hour)
-		for _, o := range e.between(from.AddDate(0, 0, -1), to, s.home()) {
+		first, last := from.Add(time.Duration(least)*time.Minute), to.Add(time.Duration(most)*time.Minute+25*time.Hour)
+		for _, o := range e.between(first.AddDate(0, 0, -1), last, s.home()) {
 			for _, m := range e.reminders {
 				at := o.start.Add(-time.Duration(m) * time.Minute)
 				if e.allDay {
 					// On the clock, so that 9:00 stays 9:00 when the clocks change.
 					at = time.Date(o.start.Year(), o.start.Month(), o.start.Day(), 0, -m, 0, 0, s.home())
 				}
-				if !reached(now, at, e.updated) {
+				if at.Before(from) || at.After(to) {
 					continue
 				}
-				who := s.concerned(e.people)
-				s.notifyOnce(fmt.Sprintf("event/%s/%s/%d", e.id, o.start.UTC().Format(stampForm), m),
-					note{Title: asIs(e.title), Body: s.whenText(now, o, e.allDay, e.place), Open: "/#/calendar/" + o.start.In(s.home()).Format(dateForm), Tag: "event/" + e.id}, "events", who)
+				read := at
+				if now.After(at) {
+					read = now
+				}
+				add(reminder{at, fmt.Sprintf("event/%s/%s/%d", e.id, o.start.UTC().Format(stampForm), m),
+					note{Title: asIs(e.title), Body: s.whenText(read, o, e.allDay, e.place), Open: "/#/calendar/" + o.start.In(s.home()).Format(dateForm), Tag: "event/" + e.id}, "events", s.concerned(e.people), e.updated})
 			}
 		}
 	}
-	tasks, err := readRows(s.db, collections["tasks"], "WHERE done=0 AND remind=1 AND due<>'' AND due>=? AND due<=?", now.AddDate(0, 0, -2).Format(dateForm), now.AddDate(0, 0, 2).Format(dateForm))
+	tasks, err := readRows(s.db, collections["tasks"], "WHERE done=0 AND remind=1 AND due<>'' AND due>=? AND due<=?", from.AddDate(0, 0, -2).Format(dateForm), to.AddDate(0, 0, 2).Format(dateForm))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, t := range tasks {
 		clock, body := str(t["due_time"]), said("Due today")
@@ -117,38 +150,38 @@ func (s *server) remind() error {
 			body = said("Due now, {time}", "time", clock)
 		}
 		at, err := time.ParseInLocation(stampForm, str(t["due"])+"T"+clock, s.home())
-		if err != nil || !reached(now, at, num(t["updated_at"])) {
+		if err != nil {
 			continue
 		}
-		who := s.concerned(strs(t["people"]))
-		s.notifyOnce("task/"+str(t["id"])+"/"+at.UTC().Format(stampForm), note{Title: asIs(str(t["title"])), Body: body, Open: "/#/tasks", Tag: "task/" + str(t["id"])}, "tasks", who)
+		add(reminder{at, "task/" + str(t["id"]) + "/" + at.UTC().Format(stampForm), note{Title: asIs(str(t["title"])), Body: body, Open: "/#/tasks", Tag: "task/" + str(t["id"])}, "tasks", s.concerned(strs(t["people"])), num(t["updated_at"])})
 	}
 	births, err := s.birthdays()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	local := now.In(s.home())
-	for _, b := range births {
-		for ahead, words := range map[int]string{0: "{name}’s birthday is today", 7: "{name}’s birthday is in one week"} {
-			day := local.AddDate(0, 0, ahead)
-			at := time.Date(local.Year(), local.Month(), local.Day(), 8, 0, 0, 0, s.home())
-			if !b.inYear(day.Year()).Equal(civil(day.Year(), day.Month(), day.Day())) || !reached(now, at, 0) {
-				continue
-			}
-			var who []string
-			for _, p := range s.everyone() {
-				if p != b.id {
-					who = append(who, p)
+	for at := from.In(s.home()); ; at = at.AddDate(0, 0, 1) {
+		at = time.Date(at.Year(), at.Month(), at.Day(), 8, 0, 0, 0, s.home())
+		if at.After(to) {
+			break
+		}
+		for _, b := range births {
+			for ahead, words := range map[int]string{0: "{name}’s birthday is today", 7: "{name}’s birthday is in one week"} {
+				day := at.AddDate(0, 0, ahead)
+				age := day.Year() - b.born.Year()
+				if age < 1 || !b.inYear(day.Year()).Equal(civil(day.Year(), day.Month(), day.Day())) {
+					continue
 				}
+				var who []string
+				for _, p := range s.everyone() {
+					if p != b.id {
+						who = append(who, p)
+					}
+				}
+				add(reminder{at, fmt.Sprintf("birthday/%s/%s/%d", b.id, day.Format(dateForm), ahead), note{Title: said(words, "name", b.name), Body: said("{name} turns {n}.", "name", b.name, "n", itoa(int64(age))), Open: "/#/calendar/" + day.Format(dateForm)}, "birthdays", who, 0})
 			}
-			age := day.Year() - b.born.Year()
-			if age < 1 {
-				continue
-			}
-			s.notifyOnce(fmt.Sprintf("birthday/%s/%s/%d", b.id, day.Format(dateForm), ahead), note{Title: said(words, "name", b.name), Body: said("{name} turns {n}.", "name", b.name, "n", itoa(int64(age))), Open: "/#/calendar/" + day.Format(dateForm)}, "birthdays", who)
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // concerned gives who hears a reminder: everyone if nobody is named, and the

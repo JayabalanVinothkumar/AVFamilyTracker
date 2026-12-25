@@ -96,7 +96,7 @@ func TestMovingIn(t *testing.T) {
 		t.Errorf("soup: %v", soup)
 	}
 	milk := find(c("shopping_items"), "name", "Milk")
-	if milk["amount"] != "2 l" || milk["price"] != 129.0 {
+	if milk["amount"] != "2 l" || milk["price"] != 258.0 {
 		t.Errorf("milk: %v", milk)
 	}
 	size := func() (n int) {

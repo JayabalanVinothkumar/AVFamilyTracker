@@ -15,15 +15,35 @@ export default async function settings(page) {
   const get = async () => { [push, link] = await Promise.all([api('GET', 'notifications').catch(() => null), api('GET', 'calendar/link').then((r) => r.link).catch(() => '')]) }
   const mine = async () => (await navigator.serviceWorker?.ready)?.pushManager?.getSubscription()
   let here = null
-  const draw = () => fill(area, you(), look(), notifications(), calendars(), isParent() && app === 'family' && household(), h('p', { class: 'version' }, 'VA Family Tracker ' + state.hello.release))
+  const draw = () => fill(area, you(), look(), notifications(), thisPhone(), calendars(), isParent() && app === 'family' && household(), h('p', { class: 'version' }, 'VA Family Tracker ' + state.hello.release))
+
+  const topics = () => [['events', t('Calendar reminders')], ['tasks', t('Tasks given to you')], ['birthdays', t('Birthdays')], ...(isParent() ? [['money', t('Budget limits')], ['family', t('Requests to join')]] : []), ['posts', t('Family posts')]].filter(([k]) => app === 'family' || k === 'events')
+    .map(([k, text]) => h('label', { class: 'row' }, h('span', { class: 'grow' }, text), h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: push.wants[k], onchange: async (e) => { push.wants[k] = e.target.checked; try { await api('PATCH', 'notifications', push.wants) } catch (err) { fail(err) } } })))
+
+  // The Android app brings its own notifications, see phone.go.
+  const phone = window.VAPhone
+  function phoneNotifications() {
+    const p = window.look.phone(), on = p.wants && p.allowed
+    return section(t('Notifications'), null, h('div', { class: 'list' },
+      h('label', { class: 'row' }, icon('bell'), h('span', { class: 'grow' }, h('b', {}, t('On this device')), h('small', {}, t('Reminders come to the minute, the rest within about 15 minutes.'))), h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, onchange: (e) => phone.notifications(e.target.checked) })),
+      push && on && topics(),
+      on && row('check', t('Send a test'), null, () => phone.test(t('Notifications work'), t('Sent to you, {name}, from VA Family.', me()))),
+      row('gear', t('Sound and more'), t('In the settings of the phone'), () => phone.phoneSettings())))
+  }
+  function thisPhone() {
+    if (!phone) return null
+    return section(t('This phone'), null, h('div', { class: 'list' },
+      row('link', t('Change the address of the server'), window.look.phone().address, () => phone.change()),
+      row('close', t('Forget the server'), t('Signs out and empties this app'), async () => { if (!await ask(t('Forget the server?'), t('Everything stays on the server. You need the address and your password to come back.'), t('Forget'))) return; await api('POST', 'sign-out').catch(() => {}); await forget().catch(() => {}); phone.forget() })))
+  }
 
   function notifications() {
+    if (phone) return phoneNotifications()
     const can = 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator
     if (!can) return section(t('Notifications'), null, h('p', { class: 'calm' }, /iPhone|iPad/.test(navigator.userAgent) && !standalone() ? t('On an iPhone, first add the app to the Home Screen: in Safari tap Share, then “Add to Home Screen”. Open it from there and come back to this page.') : t('This browser can’t show notifications.')))
-    const topics = [['events', t('Calendar reminders')], ['tasks', t('Tasks given to you')], ['birthdays', t('Birthdays')], ...(isParent() ? [['money', t('Budget limits')], ['family', t('Requests to join')]] : []), ['posts', t('Family posts')]].filter(([k]) => app === 'family' || k === 'events')
     return section(t('Notifications'), null, app === 'calendar' && h('p', { class: 'hint' }, t('Turn them on in only one of the two apps on this phone, or reminders come twice.')),
       h('div', { class: 'list' }, h('label', { class: 'row' }, icon('bell'), h('span', { class: 'grow' }, h('b', {}, t('On this device'))), h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: !!here, onchange: async (e) => { e.target.disabled = true; try { await (e.target.checked ? on() : off()) } catch (err) { fail(err) } here = await mine(); await get(); draw() } })),
-        push && here && topics.map(([k, text]) => h('label', { class: 'row' }, h('span', { class: 'grow' }, text), h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: push.wants[k], onchange: async (e) => { push.wants[k] = e.target.checked; try { await api('PATCH', 'notifications', push.wants) } catch (err) { fail(err) } } }))),
+        push && here && topics(),
         here && row('check', t('Send a test'), t('It should arrive within a few seconds.'), async () => { await api('POST', 'notifications/test'); toast(t('Sent')) })))
   }
   async function on() {
@@ -74,7 +94,7 @@ export default async function settings(page) {
   function look() {
     const l = window.look.get()
     const pick = (label, key, options) => h('div', { class: 'row stack' }, h('span', {}, label), segments(options, l[key] || options[0][0], (v) => { window.look.set({ [key]: v === options[0][0] ? undefined : v }); draw() }, label))
-    const accents = [['', t('Coral')], ['blue', t('Blue')], ['green', t('Green')], ['violet', t('Violet')], ['orange', t('Orange')], ['slate', t('Grey')]]
+    const accents = [['', t('Coral')], ['blue', t('Blue')], ['green', t('Green')], ['violet', t('Violet')], ['orange', t('Orange')], ['slate', t('Grey')], ...(window.look.phone().colors ? [['phone', t('Like the phone')]] : [])]
     const prefs = async (v) => { state.hello.prefs = await api('PATCH', 'me', v); announce('hello') }
     return section(t('Look'), h('span', { class: 'count' }, t('for this device')), h('div', { class: 'list' },
       pick(t('Light or dark'), 'theme', [['auto', t('Like the device')], ['light', t('Light')], ['dark', t('Dark')]]),
@@ -169,6 +189,8 @@ export default async function settings(page) {
   await get()
   if (page.gone) return
   page.live(['outside_calendars', 'hello'], draw)
+  const back = () => { if (area.isConnected) draw(); else removeEventListener('va-phone', back) } // from the settings of the phone
+  if (phone) addEventListener('va-phone', back)
   mine().then((s) => { here = s; if (!page.gone) draw() }).catch(() => {})
 }
 

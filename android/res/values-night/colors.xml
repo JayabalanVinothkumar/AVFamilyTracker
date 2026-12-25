@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#170c1b</color>
+    <color name="ink">#f6ecf5</color>
+    <color name="calm">#bba6bf</color>
+    <color name="rose">#ff7c95</color>
+    <color name="on_rose">#2d0a1a</color>
+    <color name="wall">#231428</color>
+</resources>

@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS phones(endpoint TEXT PRIMARY KEY, person TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS sent(what TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pictures(id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS outside_events(id TEXT PRIMARY KEY, calendar TEXT NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, notes TEXT NOT NULL, starts TEXT NOT NULL, ends TEXT NOT NULL, all_day INTEGER NOT NULL, zone TEXT NOT NULL, rule TEXT NOT NULL, skip TEXT NOT NULL, uid TEXT NOT NULL DEFAULT '');
-CREATE TABLE IF NOT EXISTS news(id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES logins(person) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL, open TEXT NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS news(id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES logins(person) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL, open TEXT NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0, topic TEXT NOT NULL DEFAULT '', mark TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, at INTEGER NOT NULL, refused INTEGER NOT NULL DEFAULT 0, outside TEXT NOT NULL DEFAULT '');
 CREATE UNIQUE INDEX IF NOT EXISTS one_outside ON logins(outside) WHERE outside<>'';
 CREATE UNIQUE INDEX IF NOT EXISTS one_code ON barcodes(code);
@@ -201,7 +201,14 @@ func openStore(path string) (*sql.DB, error) {
 			}
 		}
 	}
-	_, err = db.Exec(innerTables + connectTables + programTables)
+	if _, err = db.Exec(innerTables + connectTables + programTables); err != nil {
+		return nil, err
+	}
+	// Added in 0.4.
+	var n int
+	if err = db.QueryRow("SELECT count(*) FROM pragma_table_info('news') WHERE name='mark'").Scan(&n); err == nil && n == 0 {
+		_, err = db.Exec("ALTER TABLE news ADD COLUMN topic TEXT NOT NULL DEFAULT ''; ALTER TABLE news ADD COLUMN mark TEXT NOT NULL DEFAULT ''")
+	}
 	return db, err
 }
 

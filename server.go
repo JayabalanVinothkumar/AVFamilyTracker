@@ -258,6 +258,10 @@ func (s *server) handler() http.Handler {
 	s.route(mux, "GET /api/outside/back", open, s.handleOutsideBack)
 	s.route(mux, "DELETE /api/outside", member, s.handleUnlink)
 
+	s.route(mux, "GET /api/phone", member, s.handlePhone)
+	s.route(mux, "GET /api/phone/pass", member, s.handlePhonePass)
+	s.route(mux, "POST /api/phone/sign-in", open, s.handlePhoneSignIn)
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.db.PingContext(r.Context()); err != nil {
 			http.Error(w, "database", 503)

@@ -1290,7 +1290,12 @@ func (m *mover) shopping() error {
 		if err != nil {
 			return err
 		}
-		_, err = m.put("shopping_items", outside, map[string]any{"list": list, "name": text(r["name"]), "amount": amountText(r["quantity"], r["unit"]), "aisle": aisle, "price": centsOf(r["price"]), "notes": text(r["notes"]), "done": done}, extra{created: created})
+		// The file has the price of one piece, here it is the price of the line.
+		price := centsOf(r["price"])
+		if n := number(r["quantity"]); n > 0 {
+			price = int64(math.Round(number(r["price"]) * n * 100))
+		}
+		_, err = m.put("shopping_items", outside, map[string]any{"list": list, "name": text(r["name"]), "amount": amountText(r["quantity"], r["unit"]), "aisle": aisle, "price": price, "notes": text(r["notes"]), "done": done}, extra{created: created})
 		return err
 	}
 	if items := m.list("shopping_items"); len(items) > 0 {

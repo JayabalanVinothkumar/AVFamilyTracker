@@ -45,6 +45,8 @@ export function outsideWords(word) {
     asked: t('Your request was sent. Try again once a parent has accepted it.'), 'no-email': t('{name} did not pass on an e-mail address, which is needed here.', { name }), 'invite-over': t('This invite no longer works. Ask for a new one.'),
   }[word]
 }
+// On Android, the app can take the link over from the browser.
+const inTheApp = () => /Android/.test(navigator.userAgent) && !window.VAPhone && h('a', { class: 'link', href: `intent://open?url=${encodeURIComponent(location.href)}#Intent;scheme=vafamily;package=app.vafamily;end` }, t('I have the Android app'))
 const outside = (more) => state.hello?.door?.name && h('a', { class: 'big outside', href: `/api/outside/start?for=in&app=${app}${more || ''}` }, t('Sign in with {name}', state.hello.door))
 
 export function signIn(root) {
@@ -85,5 +87,5 @@ export async function invite(root, token) {
   const until = who.until ? new Date(who.until).toLocaleString(lang.locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : ''
   door(root, who.email ? t('Hello {name}, choose a new password', who) : t('Welcome, {name}', who), who.email ? null : (who.by ? t('{by} invites you to {family}.', { by: who.by, family: who.family_name }) : t('You were invited to {family}.', { family: who.family_name })) + ' ' + t('You will share the calendar, tasks, shopping, meals and contacts. The invite works until {until}.', { until }),
     [email(who.email ? { value: who.email, fixed: true } : {}), ...twice()], who.email ? t('Save the password') : t('Join the family'), checked((v) => api('POST', 'invite/' + encodeURIComponent(token), v)),
-    { below: !who.email && outside('&invite=' + encodeURIComponent(token)) })
+    { below: h('div', { class: 'door-below' }, !who.email && outside('&invite=' + encodeURIComponent(token)), inTheApp()) })
 }

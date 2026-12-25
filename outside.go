@@ -59,7 +59,10 @@ func (s *server) provider(r *http.Request) (*provider, error) {
 // travels in an encrypted cookie, so the server keeps nothing.
 type journey struct {
 	State, Nonce, Verifier, For, Invite, App string
+	Phone                                    string // the Android app waits for the answer, see phone.go
+	Person                                   string // who started it there
 	Until                                    int64
+	pass                                     string
 }
 
 func (s *server) journeyCookie(value string, age int) *http.Cookie {
@@ -68,7 +71,13 @@ func (s *server) journeyCookie(value string, age int) *http.Cookie {
 
 func (s *server) handleOutsideStart(w http.ResponseWriter, r *http.Request, me *person) error {
 	q := r.URL.Query()
-	j := journey{State: secret(), Nonce: secret(), Verifier: secret(), For: q.Get("for"), Invite: q.Get("invite"), App: q.Get("app"), Until: s.now().Add(15 * time.Minute).UnixMilli()}
+	j := journey{State: secret(), Nonce: secret(), Verifier: secret(), For: q.Get("for"), Invite: q.Get("invite"), App: q.Get("app"), Phone: q.Get("phone"), Until: s.now().Add(15 * time.Minute).UnixMilli()}
+	if j.Phone != "" {
+		me = nil // what this browser is signed in as doesn't count
+		if t, err := s.openPass("start", q.Get("pass")); err == nil {
+			me, j.Person = &person{ID: t.Person}, t.Person
+		}
+	}
 	if !oidcReady() || j.For == "link" && me == nil {
 		return s.outsideEnd(w, r, j, "off")
 	}
@@ -90,6 +99,9 @@ func (s *server) handleOutsideStart(w http.ResponseWriter, r *http.Request, me *
 
 func (s *server) outsideEnd(w http.ResponseWriter, r *http.Request, j journey, result string) error {
 	http.SetCookie(w, s.journeyCookie("", -1))
+	if j.Phone != "" {
+		return s.backToApp(w, r, result, j.pass)
+	}
 	to := "/"
 	if j.App == "calendar" {
 		to = "/calendar"
@@ -183,7 +195,7 @@ func (s *server) handleOutsideBack(w http.ResponseWriter, r *http.Request, me *p
 			c.Email, c.Name, c.Given = more.Email, more.Name, more.Given
 		}
 	}
-	result, err := s.outsideArrived(w, r, me, j, c)
+	result, err := s.outsideArrived(w, r, me, &j, c)
 	if err != nil {
 		return err
 	}
@@ -192,13 +204,31 @@ func (s *server) handleOutsideBack(w http.ResponseWriter, r *http.Request, me *p
 
 // outsideArrived returns "" when the person is signed in, or a word for what
 // the app should say.
-func (s *server) outsideArrived(w http.ResponseWriter, r *http.Request, me *person, j journey, c *claims) (string, error) {
+func (s *server) outsideArrived(w http.ResponseWriter, r *http.Request, me *person, j *journey, c *claims) (string, error) {
 	who := c.Issuer + " " + c.Subject
 	var known string
 	if err := s.db.QueryRow("SELECT person FROM logins WHERE outside=?", who).Scan(&known); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
+	enter := func(id string) error {
+		if j.Phone == "" {
+			return s.startSession(w, r, id)
+		}
+		// The session is for the app and not for this browser.
+		t, err := s.newPass("enter", id, j.Phone)
+		if err != nil {
+			return err
+		}
+		j.pass = t
+		return nil
+	}
 	if j.For == "link" {
+		if j.Phone != "" {
+			me = nil
+			if j.Person != "" {
+				me = &person{ID: j.Person}
+			}
+		}
 		if me == nil {
 			return "expired", nil
 		}
@@ -209,7 +239,7 @@ func (s *server) outsideArrived(w http.ResponseWriter, r *http.Request, me *pers
 		return "linked", err
 	}
 	if known != "" {
-		return "", s.startSession(w, r, known)
+		return "", enter(known)
 	}
 	email, err := checkEmail(c.Email)
 	if err != nil {
@@ -248,7 +278,7 @@ func (s *server) outsideArrived(w http.ResponseWriter, r *http.Request, me *pers
 			return "", err
 		}
 		s.changed("people")
-		return "", s.startSession(w, r, g.id)
+		return "", enter(g.id)
 	}
 	if os.Getenv("VA_OIDC_JOIN") != "1" {
 		return "closed", nil

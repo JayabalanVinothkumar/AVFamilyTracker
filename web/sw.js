@@ -18,7 +18,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
   if (url.pathname.startsWith('/api/')) {
-    if (/^\/api\/(hello|live|export|backup|invite|notifications|outside|google|photos|weather|connections|programs|hooks|screens|helper|inventory|v1)/.test(url.pathname)) return
+    if (/^\/api\/(hello|live|export|backup|invite|notifications|phone|outside|google|photos|weather|connections|programs|hooks|screens|helper|inventory|v1)/.test(url.pathname)) return
     e.respondWith(url.pathname.startsWith('/api/pictures/') ? kept(e.request) : fresh(e))
     return
   }

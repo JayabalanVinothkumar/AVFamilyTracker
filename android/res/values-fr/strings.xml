@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where">Où habite l’application de ta famille ?</string>
+    <string name="example">famille.example.com</string>
+    <string name="connect">Se connecter</string>
+    <string name="connecting">Connexion …</string>
+    <string name="no_address">Ce n’est pas une adresse.</string>
+    <string name="not_safe">Hors de la maison, l’adresse doit commencer par https://</string>
+    <string name="no_answer">Aucune application VA Family ne répond à cette adresse.</string>
+    <string name="unreachable">Le serveur de ta famille est injoignable pour le moment.</string>
+    <string name="again">Réessayer</string>
+    <string name="change">Changer l’adresse</string>
+    <string name="cancel">Annuler</string>
+    <string name="reminders">Rappels</string>
+    <string name="news">Nouvelles de la famille</string>
+</resources>
