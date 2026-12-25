@@ -3,11 +3,11 @@
 import { h, fill, api, app, state } from './base.js'
 import { t, lang, languages, useLanguage } from './texts.js'
 
-function door(root, title, intro, fields, label, send, { below, done } = {}) {
+function door(root, title, intro, fields, label, send, { below, done, trouble } = {}) {
   const problem = h('p', { class: 'problem', role: 'alert', hidden: true })
   const inputs = {}
   const button = h('button', { type: 'submit', class: 'big' }, label)
-  const again = () => door(root, title, intro, fields, label, send, { below, done })
+  const again = () => door(root, title, intro, fields, label, send, { below, done, trouble })
   const theme = () => { const now = document.documentElement.hasAttribute('data-dark'); window.look.set({ theme: now ? 'light' : 'dark' }) }
   fill(root, h('div', { class: 'door' },
     h('div', { class: 'card' },
@@ -21,7 +21,7 @@ function door(root, title, intro, fields, label, send, { below, done } = {}) {
           const out = await send(Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])))
           if (done) return done(out)
           location.replace(app === 'calendar' ? '/calendar' : '/')
-        } catch (err) { problem.textContent = err.message; problem.hidden = false; button.disabled = false }
+        } catch (err) { problem.textContent = err.message; const more = trouble?.(err, Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]))); if (more) problem.append(h('br'), more); problem.hidden = false; button.disabled = false }
       } }, fields.map((f) => h('div', { class: 'field wide' }, h('label', { for: 'd-' + f.name }, f.label), inputs[f.name] = h('input', { id: 'd-' + f.name, name: f.name, type: f.type || 'text', autocomplete: f.auto, autocapitalize: f.type || f.name === 'code' ? 'none' : 'words', required: !f.maybe, minlength: f.min, value: f.value, readonly: f.fixed }), f.hint && h('small', { class: 'hint' }, f.hint))),
       problem, button), below),
     h('div', { class: 'door-foot' }, Object.keys(languages).length > 1 && h('select', { 'aria-label': t('Language'), onchange: async (e) => { localStorage.setItem('language', e.target.value); location.reload() } }, Object.entries(languages).map(([k, [name]]) => h('option', { value: k, selected: k === lang.code }, name))),
@@ -34,6 +34,7 @@ const fresh = () => ({ name: 'password', label: t('Password'), type: 'password',
 const twice = () => [fresh(), { name: 'repeat', label: t('The same password again'), type: 'password', auto: 'new-password' }]
 const checked = (send) => ({ repeat, ...v }) => { if (repeat !== v.password) throw new Error(t('The two passwords are not the same.')); return send(v) }
 const link = (text, run) => h('button', { type: 'button', class: 'link', onclick: run }, text)
+const alertText = (root, text) => { const p = root.querySelector('.problem'); p.textContent = text; p.hidden = false }
 const said = (root, title, text) => () => fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('h1', {}, title), h('p', {}, text), h('button', { type: 'button', class: 'big', onclick: () => signIn(root) }, t('Back to signing in')))))
 
 /** What came back from the family's own sign-in service. */
@@ -52,12 +53,12 @@ const outside = (more) => state.hello?.door?.name && h('a', { class: 'big outsid
 export function signIn(root) {
   const d = state.hello?.door || {}, word = location.hash.match(/^#\/outside\/([\w-]+)/)?.[1]
   if (word) history.replaceState(null, '', location.pathname)
-  const said = word && outsideWords(word)
+  const problem = word && outsideWords(word)
   const name = app === 'calendar' ? 'Our Calendar' : 'VA Family Tracker'
   const invited = link(t('Got an invite?'), () => paste(root))
-  if (d.passwords === false) return fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('img', { src: app === 'calendar' ? '/icons/calendar-192.png' : '/icons/family-192.png', alt: '', width: 84, height: 84 }), h('h1', {}, name), said && h('p', { class: 'problem', role: 'alert' }, said), outside(), h('div', { class: 'door-links' }, invited))))
-  door(root, name, said || null, [email(), { name: 'password', label: t('Password'), type: 'password', auto: 'current-password' }], t('Sign in'), (v) => api('POST', 'sign-in', v),
-    { below: h('div', { class: 'door-below' }, outside(), h('div', { class: 'door-links' }, link(t('Forgot the password?'), () => forgot(root)), invited, d.join !== false && link(t('Ask to join'), () => join(root)))) })
+  if (d.passwords === false) return fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('img', { src: app === 'calendar' ? '/icons/calendar-192.png' : '/icons/family-192.png', alt: '', width: 84, height: 84 }), h('h1', {}, name), problem && h('p', { class: 'problem', role: 'alert' }, problem), outside(), h('div', { class: 'door-links' }, invited))))
+  door(root, name, problem || null, [email(), { name: 'password', label: t('Password'), type: 'password', auto: 'current-password' }], t('Sign in'), (v) => api('POST', 'sign-in', v),
+    { trouble: (e, v) => e.message === t('A parent has not answered your request yet.') && link(t('Take the request back'), () => api('POST', 'requests/withdraw', v).then(said(root, t('The request was taken back'), t('You can ask again at any time.')), (x) => alertText(root, x.message))), below: h('div', { class: 'door-below' }, outside(), h('div', { class: 'door-links' }, link(t('Forgot the password?'), () => forgot(root)), invited, d.join !== false && link(t('Ask to join'), () => join(root)))) })
 }
 
 function forgot(root) {

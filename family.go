@@ -503,6 +503,29 @@ func (s *server) handleAskToJoin(w http.ResponseWriter, r *http.Request, _ *pers
 	return reply(w, map[string]any{"ok": true})
 }
 
+// handleWithdraw takes a request back. Whoever sent it proves it with the
+// password chosen then.
+func (s *server) handleWithdraw(w http.ResponseWriter, r *http.Request, _ *person) error {
+	var in struct{ Email, Password string }
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	ip := "ask/" + clientIP(r)
+	if s.tries.blocked(s.now(), ip, 5) {
+		return errTooMany
+	}
+	var id, hash string
+	if len(in.Password) > 200 || s.db.QueryRow("SELECT id,hash FROM requests WHERE email=? AND refused=0", strings.TrimSpace(in.Email)).Scan(&id, &hash) != nil || !s.passwordFits(in.Password, hash) {
+		s.tries.add(s.now(), ip)
+		return bad("E-mail or password is not right.")
+	}
+	if _, err := s.db.Exec("DELETE FROM requests WHERE id=?", id); err != nil {
+		return err
+	}
+	s.changed("requests")
+	return reply(w, map[string]any{"ok": true})
+}
+
 func (s *server) handleRequests(w http.ResponseWriter, _ *http.Request, _ *person) error {
 	rows, err := s.db.Query("SELECT id,name,email,at FROM requests WHERE refused=0 ORDER BY at")
 	if err != nil {

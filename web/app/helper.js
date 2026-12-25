@@ -85,7 +85,7 @@ export async function helperSettings(done) {
   let was = start
   const send = (v, test) => api('POST', 'helper', { provider: v.provider, address: v.address, model: v.model, key: v.key, off: !v.on, test })
   form(t('AI helper'), [
-    { type: 'only', el: h('p', { class: 'field wide hint' }, t('It turns a sentence into proposals. What someone types, the names of the family and the budget categories go to the service you choose here. Your own computer keeps it at home.')) },
+    { type: 'only', el: h('p', { class: 'field wide hint' }, t('It turns a sentence into proposals. What someone types, the names of the family and the budget categories go to the service you choose here. Your own computer keeps it at home.'), ' ', t('For dinner ideas and tidying up, your recipes go there too.')) },
     { name: 'provider', type: 'pick', menu: true, label: t('Service'), options: services(), changed: (v) => { const a = address.part.el.querySelector('input'), m = model.part.el.querySelector('input'); a.value = addresses[v]; if (!m.value || m.value === models[was]) m.value = models[v]; was = v } },
     Object.assign(address, { name: 'address', label: t('Address'), input: 'url', need: true }),
     { name: 'key', label: t('Key'), input: 'password', auto: 'off', hint: hasKey ? t('It is stored encrypted and not shown. Leave it empty to keep it.') : t('From your account at the service. Ollama needs none.') },

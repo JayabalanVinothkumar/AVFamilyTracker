@@ -3,6 +3,7 @@ import { t, tn } from './texts.js'
 import { form, sheet, toast, fail, empty, section, segments, partText, niceAmount, readPart, editLabels } from './ui.js'
 import { addToList, changeAmount, currentItems, pickItems } from './shopping.js'
 import { scan } from './scan.js'
+import { helperOn } from './helper.js'
 
 export const slots = () => [['breakfast', t('Breakfast')], ['lunch', t('Lunch')], ['snack', t('Snack')], ['dinner', t('Dinner')]]
 const slotName = (k) => slots().find(([x]) => x === k)[1]
@@ -51,7 +52,10 @@ export async function meals(page) {
   const shown = () => rows('meals').filter((m) => m.date >= from && m.date <= last())
   page.plus(t('Plan a meal'), () => editMeal({ date: D.today() >= from && D.today() <= last() ? D.today() : from }))
   const shop = h('button', { type: 'button', class: 'big wide-button', onclick: () => buy(t('What is missing?'), shown().filter((m) => m.date >= D.today() || last() < D.today()).flatMap((m) => { const r = byId('recipes', m.recipe); return r ? scaled(r, m.serves) : [] })).catch(fail) }, icon('cart'), t('Put missing ingredients on the list'))
-  page.body.append(shop)
+  // The helper fills empty evenings, but only from the family's own recipes.
+  const evenings = () => Array.from({ length: weeks * 7 }, (_, n) => D.add(from, n)).filter((d) => d >= D.today() && !rows('meals').some((m) => m.date === d && m.slot === 'dinner'))
+  const ideas = h('button', { type: 'button', class: 'big quiet wide-button', onclick: async () => { ideas.disabled = true; try { suggestDinners(await api('POST', 'helper/meals', { days: evenings() })) } catch (e) { fail(e) } ideas.disabled = false } }, icon('wand'), t('Suggest dinners for the empty evenings'))
+  page.body.append(shop, ideas)
 
   // Dragging is for a mouse. On a phone the day is changed in the form.
   const target = (el, date, slot) => {
@@ -72,6 +76,7 @@ export async function meals(page) {
     fill(bars, segments([1, 2, 3, 4].map((n) => [n, tn(n, '{n} week', '{n} weeks')]), weeks, (n) => { weeks = n; keep('meal-weeks', n); draw() }, t('How many weeks')))
     const all = shown()
     shop.hidden = !all.some((m) => m.recipe)
+    ideas.hidden = !helperOn() || rows('recipes').length < 5 || !evenings().length
     side.hidden = !rows('recipes').length
     recipesAside()
     fill(area, Array.from({ length: weeks }, (_, w) => [weeks > 1 && h('h2', { class: 'week-name' }, `${D.short(D.add(from, w * 7))} – ${D.short(D.add(from, w * 7 + 6))}`), h('div', { class: 'meal-week' }, [0, 1, 2, 3, 4, 5, 6].map((n) => {
@@ -82,6 +87,20 @@ export async function meals(page) {
     }))]))
   }
   page.live(['meals', 'recipes', 'pantry', 'people'], draw)
+}
+
+const usedText = (n) => n > 0 && h('p', { class: 'calm' }, t('The helper used {n} tokens for this.', { n: n.toLocaleString() }))
+function suggestDinners({ dinners, used }) {
+  sheet(t('Ideas for dinner'), (body, close) => {
+    const boxes = dinners.map((d) => ({ d, on: h('input', { type: 'checkbox', checked: true, 'aria-label': d.title, onchange: () => count() }) }))
+    const go = h('button', { type: 'button', class: 'big', onclick: async () => {
+      go.disabled = true
+      try { for (const { d, on } of boxes) if (on.checked) { const r = byId('recipes', d.recipe); await save('meals', null, { date: d.date, slot: 'dinner', title: d.title, recipe: d.recipe, serves: r?.serves || rows('people').length }); on.checked = false } close() } catch (e) { go.disabled = false; fail(e) }
+    } })
+    const count = () => { const n = boxes.filter((b) => b.on.checked).length; go.textContent = n ? tn(n, 'Plan {n} dinner', 'Plan {n} dinners') : t('Nothing chosen'); go.disabled = !n }
+    count()
+    body.append(h('div', { class: 'list' }, boxes.map(({ d, on }) => h('label', { class: 'row helper-row' }, on, h('span', { class: 'grow' }, h('b', {}, d.title), h('small', {}, D.fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' })))))), usedText(used) || '', h('div', { class: 'buttons' }, go, h('button', { type: 'button', class: 'big quiet', onclick: close }, t('Cancel'))))
+  })
 }
 
 /** Moves a meal. If something is planned there, the two change places. */
@@ -179,13 +198,19 @@ export function showRecipe(r, serves) {
       facts.length > 0 && h('p', { class: 'fact' }, icon('clock'), facts.join(', ')),
       r.serves > 0 && h('div', { class: 'stepper' }, h('button', { type: 'button', class: 'round', 'aria-label': t('Fewer people'), onclick: () => step(-1) }, '−'), people, h('button', { type: 'button', class: 'round', 'aria-label': t('More people'), onclick: () => step(1) }, '+')),
       r.ingredients.length > 0 && parts, steps.length > 0 && h('ol', { class: 'steps' }, steps.map((s) => h('li', {}, s))), r.notes && h('p', { class: 'notes' }, r.notes), r.link && h('a', { class: 'fact', href: r.link, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), new URL(r.link).hostname),
-      h('div', { class: 'buttons' }, r.ingredients.length > 0 && h('button', { type: 'button', class: 'big', onclick: () => { close(); need('pantry').then(() => buy(t('What is missing?'), scaled(r, n))).catch(fail) } }, icon('cart'), t('Buy ingredients')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); need('meals').then(() => editMeal({ date: D.today(), title: r.title, serves: n })) } }, icon('meals'), t('Plan')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); editRecipe(r) } }, t('Edit')))].filter(Boolean))
+      h('div', { class: 'buttons' }, r.ingredients.length > 0 && h('button', { type: 'button', class: 'big', onclick: () => { close(); need('pantry').then(() => buy(t('What is missing?'), scaled(r, n))).catch(fail) } }, icon('cart'), t('Buy ingredients')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); need('meals').then(() => editMeal({ date: D.today(), title: r.title, serves: n })) } }, icon('meals'), t('Plan')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); editRecipe(r) } }, t('Edit')),
+        helperOn() && h('button', { type: 'button', class: 'big quiet', onclick: async (e) => {
+          const b = e.currentTarget
+          b.disabled = true
+          try { const x = await api('POST', 'helper/recipe', { title: r.title, ingredients: r.ingredients.map(partText).join('\n'), steps: r.steps }); close(); editRecipe({ ...r, title: x.title, ingredients: x.ingredients.map(readPart).filter(Boolean), steps: x.steps.join('\n') }, h('div', { class: 'field wide' }, h('p', { class: 'hint' }, t('This is the helper’s version. Check it, above all the amounts. Nothing changes until you save.')), usedText(x.used))) } catch (err) { fail(err) }
+          b.disabled = false
+        } }, icon('wand'), t('Tidy up')))].filter(Boolean))
   })
 }
 
-export async function editRecipe(r) {
+export async function editRecipe(r, above) {
   await need('labels')
-  form(r.id ? t('Edit recipe') : t('New recipe'), [
+  form(r.id ? t('Edit recipe') : t('New recipe'), [above && { type: 'only', el: above },
     { name: 'title', label: t('Name'), need: true, focus: !r.id && !r.title }, { name: 'picture', type: 'picture' }, { name: 'about', type: 'long', rows: 2, label: t('Description') },
     { name: 'category', type: 'pick', menu: true, half: true, label: t('Category'), options: labels('recipes').map((l) => [l.id, l.name]) }, { name: 'difficulty', type: 'pick', menu: true, half: true, label: t('Difficulty'), options: levels() },
     { name: 'serves', type: 'number', label: t('For how many people'), max: 99 }, { name: 'prep', type: 'number', label: t('Minutes to prepare'), half: true, max: 6000 }, { name: 'cook', type: 'number', label: t('Minutes to cook'), half: true, max: 6000 },

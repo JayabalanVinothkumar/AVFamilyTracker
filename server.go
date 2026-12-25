@@ -205,6 +205,7 @@ func (s *server) handler() http.Handler {
 	s.route(mux, "PATCH /api/family", parents, s.handleFamily)
 	s.route(mux, "PATCH /api/me", member, s.handleMe)
 	s.route(mux, "POST /api/requests", open, s.handleAskToJoin)
+	s.route(mux, "POST /api/requests/withdraw", open, s.handleWithdraw)
 	s.route(mux, "GET /api/requests", parents, s.handleRequests)
 	s.route(mux, "POST /api/requests/{id}", parents, s.handleAnswerRequest)
 	s.route(mux, "POST /api/forgot", open, s.handleForgot)
@@ -240,6 +241,8 @@ func (s *server) handler() http.Handler {
 	s.route(mux, "GET /api/helper", parents, s.handleHelper)
 	s.route(mux, "POST /api/helper", parents, s.handleHelperSave)
 	s.route(mux, "POST /api/helper/ask", member, s.handleHelperAsk)
+	s.route(mux, "POST /api/helper/recipe", member, s.handleHelperRecipe)
+	s.route(mux, "POST /api/helper/meals", member, s.handleHelperMeals)
 
 	s.route(mux, "GET /api/programs", parents, s.handlePrograms)
 	s.route(mux, "POST /api/programs", parents, s.handleNewProgram)

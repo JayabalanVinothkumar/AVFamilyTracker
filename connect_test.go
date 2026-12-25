@@ -566,6 +566,53 @@ func TestHelper(t *testing.T) {
 	}
 }
 
+func TestHelperCooks(t *testing.T) {
+	f := start(t, "2027-03-10T12:00")
+	mum, o := f.parent(), newOther(t)
+	mum.ok("POST", "/api/helper", js{"provider": "claude", "address": o.URL, "model": "m", "key": "k"})
+	say := func(text string) {
+		o.put("POST /v1/messages", js{"stop_reason": "end_turn", "usage": js{"input_tokens": 100, "output_tokens": 20}, "content": []js{{"type": "text", "text": text}}})
+	}
+	say(`{"title":"Soup","ingredients":["2 carrots"],"steps":["Cut","Boil"]}`)
+	if r := mum.ok("POST", "/api/helper/recipe", js{"title": "BEST SOUP EVER!!", "ingredients": "carrots (2)", "steps": "cut and boil"}); r["title"] != "Soup" || r["used"] != 120.0 || len(r["steps"].([]any)) != 2 {
+		t.Errorf("recipe: %v", r)
+	}
+	say(`{"title":"Soup","ingredients":[],"steps":["Cut"]}`)
+	if code, _ := mum.try("POST", "/api/helper/recipe", js{"title": "Soup", "ingredients": "2 carrots", "steps": "cut"}); code != 400 {
+		t.Error("the ingredients got lost without a word")
+	}
+	days := js{"days": []string{"2027-03-10", "2027-03-11", "2027-03-12"}}
+	for i := range 5 {
+		if i == 4 {
+			if code, _ := mum.try("POST", "/api/helper/meals", days); code != 400 {
+				t.Error("four recipes were enough")
+			}
+		}
+		mum.ok("POST", "/api/c/recipes", js{"title": fmt.Sprintf("Dish %d", i+1)})
+	}
+	mum.ok("POST", "/api/c/meals", js{"date": "2027-03-11", "slot": "dinner", "title": "Pizza"})
+	say(`{"dinners":[{"date":"2027-03-12","n":2},{"date":"2027-03-11","n":1},{"date":"2027-03-10","n":99},{"date":"2027-03-10","n":3},{"date":"2027-03-10","n":4},{"date":"2027-05-01","n":4}]}`)
+	d := mum.ok("POST", "/api/helper/meals", days)["dinners"].([]any)
+	if len(d) != 2 || d[0].(js)["date"] != "2027-03-10" || d[0].(js)["recipe"] == "" || d[1].(js)["date"] != "2027-03-12" {
+		t.Errorf("dinners: %v", d)
+	}
+}
+
+func TestWithdraw(t *testing.T) {
+	f := start(t, "2027-03-10T12:00")
+	mum, g := f.parent(), f.guest()
+	in := js{"name": "Nina", "email": "nina@example.com", "password": "a long password"}
+	g.ok("POST", "/api/requests", in)
+	if code, _ := g.try("POST", "/api/requests/withdraw", js{"email": "nina@example.com", "password": "something else"}); code != 400 || len(mum.list("/api/requests")) != 1 {
+		t.Error("somebody else took the request back")
+	}
+	g.ok("POST", "/api/requests/withdraw", in)
+	if len(mum.list("/api/requests")) != 0 {
+		t.Error("the request is still there")
+	}
+	g.ok("POST", "/api/requests", in)
+}
+
 func TestOutsideSignIn(t *testing.T) {
 	f := start(t, "2027-03-10T12:00")
 	mum, o := f.parent(), newOther(t)
