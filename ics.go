@@ -794,7 +794,7 @@ func (s *server) calendarFile() (string, error) {
 		line("BEGIN:VEVENT")
 		line("UID:birthday-" + p.id + "@" + host)
 		line("DTSTAMP:" + stamp)
-		line("SUMMARY:" + escape.Replace(p.name+"'s birthday"))
+		line("SUMMARY:" + escape.Replace(say(pickLanguage(s.setting("language")), "{name}’s birthday", "name", p.name)))
 		line("DTSTART;VALUE=DATE:" + p.born.Format("20060102"))
 		rule := "RRULE:FREQ=YEARLY"
 		if p.born.Day() == 29 && p.born.Month() == time.February {

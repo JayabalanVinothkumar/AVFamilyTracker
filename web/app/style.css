@@ -48,6 +48,7 @@ b { font-weight: 600; }
 main { min-height: 100dvh; padding-bottom: calc(150px + var(--safe-bottom)); }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; padding: calc(var(--safe-top) + 8px) 12px 8px 20px; min-height: calc(var(--safe-top) + 60px); background: linear-gradient(var(--roof) var(--safe-top), var(--ground) var(--safe-top)); }
 .top h1 { flex: 1; font-size: clamp(1.6rem, 7.4vw, 2.1rem); font-weight: 800; letter-spacing: -.015em; line-height: 1.1; padding-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top h1::first-letter, .greeting h1::first-letter { text-transform: uppercase; }
 .top .back { margin-left: -14px; }
 .top:not(:has(.actions > :nth-child(2))) h1 { font-size: clamp(2rem, 9vw, 2.6rem); }
 .actions { display: flex; align-items: center; gap: 2px; }
@@ -390,7 +391,7 @@ button.grow { align-self: stretch; align-content: center; }
 @media print { .tabs, .side, .plus, .actions, .cal-bars, .recipe-side, .row.add, .toast, .notice { display: none !important; } #app { display: block !important; } body, html, .list, main { background: #fff; color: #000; } main { padding: 0; } .top { position: static; background: none; color: #000; } .meal-week { grid-template-columns: repeat(7, 1fr) !important; gap: 6px; } .meal-day { break-inside: avoid; border: 1px solid #999; padding: 4px; } .row { min-height: 0; padding: 4px; } @page { size: landscape; margin: 12mm; } }
 .note.yellow { background: #ffedb0; } .note.rose { background: #ffdbe4; } .note.blue { background: #d8e9fd; } .note.green { background: #d9f1df; } .note:is(.yellow, .rose, .blue, .green) { color: #2d1130; } .note:is(.yellow, .rose, .blue, .green) small { color: #5c4660; }
 .recipe-side .quick { margin: 10px 0 12px; } .i-dots { stroke-width: 3.4; }
-.door { align-content: center; gap: 14px; } .door > .door-foot { width: 100%; max-width: 400px; color: #fff; padding: 0 8px; font-weight: 550; } .door-foot > button { min-height: 44px; margin-left: auto; }
+.door { align-content: center; gap: 14px; } .door > .door-foot { width: 100%; max-width: 400px; color: #fff; padding: 0 8px; font-weight: 550; } .door > .door-foot select { background: rgba(0, 0, 0, .25); color: #fff; } .door-foot option { color: #221; background: #fff; } .door-foot > button { min-height: 44px; margin-left: auto; }
 
 /* ---- Helper, connections ---- */
 .round.top-helper { color: var(--rose); }

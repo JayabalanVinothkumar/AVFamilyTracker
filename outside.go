@@ -269,7 +269,7 @@ func (s *server) outsideArrived(w http.ResponseWriter, r *http.Request, me *pers
 			return "", err
 		}
 		s.changed("requests")
-		s.notify(note{Title: name + " would like to join", Body: "Accept or refuse on the Family page.", Open: "/#/family", Tag: "request"}, "family", s.parents())
+		s.notify(note{Title: said("{name} would like to join", "name", name), Body: said("Accept or refuse on the Family page."), Open: "/#/family", Tag: "request"}, "family", s.parents())
 	}
 	return "asked", nil
 }

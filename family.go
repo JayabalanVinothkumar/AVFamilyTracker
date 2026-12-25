@@ -144,11 +144,11 @@ var firstLabels = map[string][]string{
 	"recipes":  {"Starter", "Main course", "Dessert", "Snack"},
 }
 
-func (s *server) seedLabels(tx *sql.Tx) error {
+func (s *server) seedLabels(tx *sql.Tx, lang string) error {
 	for part, names := range firstLabels {
 		for i, n := range names {
 			// Fixed ids, so that the app knows in which aisle milk belongs.
-			if _, err := s.save(tx, collections["labels"], "", map[string]any{"id": fmt.Sprintf("%s-%02d", part, i+1), "part": part, "name": n, "sort": i + 1}, nil); err != nil {
+			if _, err := s.save(tx, collections["labels"], "", map[string]any{"id": fmt.Sprintf("%s-%02d", part, i+1), "part": part, "name": say(lang, n), "sort": i + 1}, nil); err != nil {
 				return err
 			}
 		}
@@ -224,11 +224,11 @@ func (s *server) handleReview(w http.ResponseWriter, r *http.Request, me *person
 		return err
 	}
 	s.changed("tasks", "points")
-	n := note{Title: str(row["title"]), Open: "/#/pocket", Tag: "task/" + str(row["id"])}
+	n := note{Title: asIs(str(row["title"])), Open: "/#/pocket", Tag: "task/" + str(row["id"])}
 	if in.OK {
-		n.Body = fmt.Sprintf("Well done! %d points for you.", num(row["points"]))
+		n.Body = said("Well done! {n} points for you.", "n", itoa(num(row["points"])))
 	} else {
-		n.Body = me.Name + " asks you to do it again."
+		n.Body = said("{name} asks you to do it again.", "name", me.Name)
 		n.Open = "/#/tasks"
 	}
 	s.notify(n, "tasks", []string{child})
@@ -335,7 +335,7 @@ func (s *server) handleGoalReached(w http.ResponseWriter, r *http.Request, me *p
 		return err
 	}
 	s.changed("goals", "points")
-	s.notify(note{Title: "You reached your goal", Body: str(goal["name"]), Open: "/#/pocket"}, "tasks", []string{str(goal["person"])})
+	s.notify(note{Title: said("You reached your goal"), Body: asIs(str(goal["name"])), Open: "/#/pocket"}, "tasks", []string{str(goal["person"])})
 	return reply(w, map[string]any{"ok": true})
 }
 
@@ -401,7 +401,7 @@ func postChanged(s *server, old, row map[string]any, me *person) {
 	if len(text) > 120 {
 		text = append(text[:120], '…')
 	}
-	s.notify(note{Title: "New post from " + me.Name, Body: string(text), Open: "/#/posts", Tag: "post/" + str(row["id"])}, "posts", who)
+	s.notify(note{Title: said("New post from {name}", "name", me.Name), Body: asIs(string(text)), Open: "/#/posts", Tag: "post/" + str(row["id"])}, "posts", who)
 }
 
 func (s *server) handleSeen(w http.ResponseWriter, r *http.Request, me *person) error {
@@ -498,7 +498,7 @@ func (s *server) handleAskToJoin(w http.ResponseWriter, r *http.Request, _ *pers
 			return err
 		}
 		s.changed("requests")
-		s.notify(note{Title: in.Name + " would like to join", Body: "Accept or refuse on the Family page.", Open: "/#/family", Tag: "request"}, "family", s.parents())
+		s.notify(note{Title: said("{name} would like to join", "name", in.Name), Body: said("Accept or refuse on the Family page."), Open: "/#/family", Tag: "request"}, "family", s.parents())
 	}
 	return reply(w, map[string]any{"ok": true})
 }
@@ -571,7 +571,8 @@ func (s *server) handleAnswerRequest(w http.ResponseWriter, r *http.Request, me 
 		return err
 	}
 	if in.OK {
-		s.mailLater(email, "Welcome to the family app", "Hello "+name+",\n\n"+me.Name+" accepted your request. You can sign in now:", s.baseURL)
+		lang := s.languageOf(me.ID)
+		s.mailLater(email, lang, say(lang, "Welcome to the family app"), say(lang, "Hello {name},", "name", name)+"\n\n"+say(lang, "{name} accepted your request. You can sign in now:", "name", me.Name), s.baseURL)
 	}
 	s.changed("requests", "people")
 	return reply(w, map[string]any{"ok": true})

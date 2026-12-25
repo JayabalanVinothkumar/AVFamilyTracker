@@ -144,7 +144,7 @@ func (s *server) backupIfDue() {
 			log.Printf("backup: %v", err)
 		}
 		s.backups.failed = s.now()
-		s.backups.problem = "The last backup did not work: " + err.Error()
+		s.backups.problem = "The last backup did not work. The log on the server says why."
 		return
 	}
 	s.backups.problem = ""

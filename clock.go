@@ -101,7 +101,7 @@ func (s *server) remind() error {
 				}
 				who := s.concerned(e.people)
 				s.notifyOnce(fmt.Sprintf("event/%s/%s/%d", e.id, o.start.UTC().Format(stampForm), m),
-					note{Title: e.title, Body: s.whenText(now, o, e.allDay, e.place), Open: "/#/calendar/" + o.start.In(s.home()).Format(dateForm), Tag: "event/" + e.id}, "events", who)
+					note{Title: asIs(e.title), Body: s.whenText(now, o, e.allDay, e.place), Open: "/#/calendar/" + o.start.In(s.home()).Format(dateForm), Tag: "event/" + e.id}, "events", who)
 			}
 		}
 	}
@@ -110,18 +110,18 @@ func (s *server) remind() error {
 		return err
 	}
 	for _, t := range tasks {
-		clock, body := str(t["due_time"]), "Due today"
+		clock, body := str(t["due_time"]), said("Due today")
 		if clock == "" {
 			clock = "09:00"
 		} else {
-			body = "Due now, " + clock
+			body = said("Due now, {time}", "time", clock)
 		}
 		at, err := time.ParseInLocation(stampForm, str(t["due"])+"T"+clock, s.home())
 		if err != nil || !reached(now, at, num(t["updated_at"])) {
 			continue
 		}
 		who := s.concerned(strs(t["people"]))
-		s.notifyOnce("task/"+str(t["id"])+"/"+at.UTC().Format(stampForm), note{Title: str(t["title"]), Body: body, Open: "/#/tasks", Tag: "task/" + str(t["id"])}, "tasks", who)
+		s.notifyOnce("task/"+str(t["id"])+"/"+at.UTC().Format(stampForm), note{Title: asIs(str(t["title"])), Body: body, Open: "/#/tasks", Tag: "task/" + str(t["id"])}, "tasks", who)
 	}
 	births, err := s.birthdays()
 	if err != nil {
@@ -129,7 +129,7 @@ func (s *server) remind() error {
 	}
 	local := now.In(s.home())
 	for _, b := range births {
-		for ahead, words := range map[int]string{0: "today", 7: "in one week"} {
+		for ahead, words := range map[int]string{0: "{name}’s birthday is today", 7: "{name}’s birthday is in one week"} {
 			day := local.AddDate(0, 0, ahead)
 			at := time.Date(local.Year(), local.Month(), local.Day(), 8, 0, 0, 0, s.home())
 			if !b.inYear(day.Year()).Equal(civil(day.Year(), day.Month(), day.Day())) || !reached(now, at, 0) {
@@ -145,7 +145,7 @@ func (s *server) remind() error {
 			if age < 1 {
 				continue
 			}
-			s.notifyOnce(fmt.Sprintf("birthday/%s/%s/%d", b.id, day.Format(dateForm), ahead), note{Title: fmt.Sprintf("%s's birthday is %s", b.name, words), Body: fmt.Sprintf("%s turns %d.", b.name, age), Open: "/#/calendar/" + day.Format(dateForm)}, "birthdays", who)
+			s.notifyOnce(fmt.Sprintf("birthday/%s/%s/%d", b.id, day.Format(dateForm), ahead), note{Title: said(words, "name", b.name), Body: said("{name} turns {n}.", "name", b.name, "n", itoa(int64(age))), Open: "/#/calendar/" + day.Format(dateForm)}, "birthdays", who)
 		}
 	}
 	return nil
@@ -185,23 +185,22 @@ func (s *server) concerned(people []string) []string {
 	return out
 }
 
-func (s *server) whenText(now time.Time, o occurrence, allDay bool, place string) string {
+func (s *server) whenText(now time.Time, o occurrence, allDay bool, place string) line {
 	today := now.In(s.home())
 	start := o.start.In(s.home())
-	day := start.Format("Monday, 2 January")
-	switch start.Format(dateForm) {
-	case today.Format(dateForm):
-		day = "Today"
-	case today.AddDate(0, 0, 1).Format(dateForm):
-		day = "Tomorrow"
+	return func(lang string) string {
+		day := dayText(lang, start)
+		switch start.Format(dateForm) {
+		case today.Format(dateForm):
+			day = say(lang, "Today")
+		case today.AddDate(0, 0, 1).Format(dateForm):
+			day = say(lang, "Tomorrow")
+		}
+		if !allDay {
+			day = say(lang, "{day} at {time}", "day", day, "time", start.Format("15:04"))
+		}
+		return joined(day, place)
 	}
-	if !allDay {
-		day += " at " + start.Format("15:04")
-	}
-	if place != "" {
-		day += ", " + place
-	}
-	return day
 }
 
 // newcomers lists who was added to something, without the one who did it.
@@ -224,7 +223,7 @@ func newcomers(old, row map[string]any, me *person) []string {
 func taskChanged(s *server, old, row map[string]any, me *person) {
 	if row["done"] == true {
 		if row["review"] == true && me != nil {
-			s.notify(note{Title: str(row["title"]), Body: me.Name + " did this. Have a look and give the points.", Open: "/#/pocket", Tag: "task/" + str(row["id"])}, "tasks", s.parents())
+			s.notify(note{Title: asIs(str(row["title"])), Body: said("{name} did this. Have a look and give the points.", "name", me.Name), Open: "/#/pocket", Tag: "task/" + str(row["id"])}, "tasks", s.parents())
 		}
 		return
 	}
@@ -232,11 +231,13 @@ func taskChanged(s *server, old, row map[string]any, me *person) {
 	if len(who) == 0 {
 		return
 	}
-	body := "New task from " + me.Name
+	body := said("New task from {name}", "name", me.Name)
 	if d, err := time.Parse(dateForm, str(row["due"])); err == nil {
-		body += ", due " + d.Format("Monday, 2 January")
+		body = func(lang string) string {
+			return say(lang, "New task from {name}, due {day}", "name", me.Name, "day", dayText(lang, d))
+		}
 	}
-	s.notify(note{Title: str(row["title"]), Body: body, Open: "/#/tasks", Tag: "task/" + str(row["id"])}, "tasks", who)
+	s.notify(note{Title: asIs(str(row["title"])), Body: body, Open: "/#/tasks", Tag: "task/" + str(row["id"])}, "tasks", who)
 }
 
 func eventChanged(s *server, old, row map[string]any, me *person) {
@@ -252,7 +253,9 @@ func eventChanged(s *server, old, row map[string]any, me *person) {
 	if len(next) == 0 {
 		return // in the past
 	}
-	s.notify(note{Title: str(row["title"]), Body: me.Name + " added you: " + s.whenText(now, next[0], row["all_day"] == true, str(row["place"])), Open: "/#/calendar/" + next[0].start.In(s.home()).Format(dateForm), Tag: "event/" + str(row["id"])}, "events", who)
+	when := s.whenText(now, next[0], row["all_day"] == true, str(row["place"]))
+	body := func(lang string) string { return say(lang, "{name} added you: {when}", "name", me.Name, "when", when(lang)) }
+	s.notify(note{Title: asIs(str(row["title"])), Body: body, Open: "/#/calendar/" + next[0].start.In(s.home()).Format(dateForm), Tag: "event/" + str(row["id"])}, "events", who)
 }
 
 func outsideChanged(s *server, old, row map[string]any, _ *person) {

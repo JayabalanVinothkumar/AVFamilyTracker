@@ -97,6 +97,11 @@ async function show() {
     cleanup: (fn) => cleanups.push(fn),
     plus(label, fn) { this.add = fn; body.after(h('button', { type: 'button', class: 'plus', 'aria-label': label, onclick: fn }, icon('plus'), h('span', {}, label))) },
   }
+  // Long titles get smaller until they fit.
+  const fit = () => { title.style.fontSize = ''; for (let px = parseFloat(getComputedStyle(title).fontSize); title.scrollWidth > title.clientWidth && px > 18; px -= 1) title.style.fontSize = px + 'px' }
+  const sized = new ResizeObserver(fit), renamed = new MutationObserver(fit)
+  sized.observe(head); renamed.observe(title, { childList: true, characterData: true, subtree: true })
+  cleanups.push(() => { sized.disconnect(); renamed.disconnect() })
   const signal = () => {
     const n = waitingCount()
     notice.hidden = !state.offline
@@ -157,7 +162,8 @@ async function start() {
   D.zone = state.hello.zone
   state.news = state.hello.news || 0
   // A person's own language goes with them to every device.
-  if (state.hello.prefs?.language) { localStorage.setItem('language', state.hello.prefs.language); await useLanguage(state.hello.prefs.language) }
+  if (!state.hello.prefs?.language) api('PATCH', 'me', { language: localStorage.getItem('language') || deviceLanguage() }).then((p) => { state.hello.prefs = p }).catch(() => {})
+  else { localStorage.setItem('language', state.hello.prefs.language); await useLanguage(state.hello.prefs.language) }
   if (app === 'family' && isParent() && !state.hello.family.started && !localStorage.getItem('guide-later')) await guide(root)
   shell()
   badges()

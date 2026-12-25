@@ -56,3 +56,14 @@ func dayText(lang string, d time.Time) string {
 func dayShort(lang string, d time.Time) string {
 	return say(lang, "{day} {month}", "day", itoa(int64(d.Day())), "month", say(lang, d.Month().String()))
 }
+
+// line is a text that is written later, in the language of whoever reads it.
+type line func(lang string) string
+
+func asIs(text string) line { return func(string) string { return text } }
+
+func said(text string, pairs ...string) line {
+	return func(lang string) string { return say(lang, text, pairs...) }
+}
+
+func (s *server) languageOf(person string) string { return pickLanguage(str(s.prefs(person)["language"])) }

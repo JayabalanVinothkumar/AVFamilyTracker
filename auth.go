@@ -235,7 +235,7 @@ func (s *server) setupCode() (string, error) {
 }
 
 func (s *server) handleSetup(w http.ResponseWriter, r *http.Request, _ *person) error {
-	var in struct{ Code, Family, Name, Email, Password string }
+	var in struct{ Code, Family, Name, Email, Password, Language string }
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
@@ -260,6 +260,7 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request, _ *person) 
 		return err
 	}
 	hash := s.hash(in.Password, nil)
+	lang := pickLanguage(in.Language) // the first categories are in it
 	var id string
 	err = s.inTx(func(tx *sql.Tx) error {
 		var n int
@@ -275,29 +276,32 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request, _ *person) 
 		}
 		id = str(row["id"])
 		if strings.TrimSpace(in.Family) == "" {
-			in.Family = "Our family"
+			in.Family = say(lang, "Our family")
 		}
 		if err := setSetting(tx, "family_name", strings.TrimSpace(in.Family)); err != nil {
 			return err
 		}
-		if _, err := s.save(tx, collections["shopping_lists"], "", map[string]any{"name": "Groceries"}, nil); err != nil {
+		if _, err := s.save(tx, collections["shopping_lists"], "", map[string]any{"name": say(lang, "Groceries")}, nil); err != nil {
 			return err
 		}
-		if _, err := s.save(tx, collections["accounts"], "", map[string]any{"name": "Bank account", "opened": s.today()[:8] + "01"}, nil); err != nil {
+		if _, err := s.save(tx, collections["accounts"], "", map[string]any{"name": say(lang, "Bank account"), "opened": s.today()[:8] + "01"}, nil); err != nil {
 			return err
 		}
 		for _, c := range []string{"Groceries/needs", "Housing/needs", "Home/needs", "Children/needs", "Transport/needs", "Health/needs", "Insurance/needs", "Subscriptions/wants", "Eating out/wants", "Fun/wants", "Clothes/wants", "Books and culture/culture", "Travel/wants", "Other/unexpected"} {
 			name, area, _ := strings.Cut(c, "/")
-			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": name, "area": area}, nil); err != nil {
+			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": say(lang, name), "area": area}, nil); err != nil {
 				return err
 			}
 		}
 		for _, c := range []string{"Salary", "Other income"} {
-			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": c, "type": "in"}, nil); err != nil {
+			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": say(lang, c), "type": "in"}, nil); err != nil {
 				return err
 			}
 		}
-		if err := s.seedLabels(tx); err != nil {
+		if err := s.seedLabels(tx, lang); err != nil {
+			return err
+		}
+		if err := setSetting(tx, "language", lang); err != nil {
 			return err
 		}
 		_, err = tx.Exec("INSERT INTO logins(person,email,hash) VALUES(?,?,?)", id, email, hash)
@@ -461,7 +465,8 @@ func (s *server) handleInvite(w http.ResponseWriter, r *http.Request, me *person
 		if err != nil {
 			return err
 		}
-		err = s.sendMail(email, me.Name+" invites you to the family app", me.Name+" invites you to "+s.setting("family_name")+". There you share calendar, tasks, shopping and more. The link works once, for seven days.", link)
+		lang := s.languageOf(me.ID)
+		err = s.sendMail(email, lang, say(lang, "{name} invites you to the family app", "name", me.Name), say(lang, "{name} invites you to {family}. There you share calendar, tasks, shopping and more. The link works once, for seven days.", "name", me.Name, "family", s.setting("family_name")), link)
 		if sent = err == nil; err != nil {
 			log.Printf("e-mail: %v", err) // the link is shown, so nothing is lost
 		}

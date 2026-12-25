@@ -73,7 +73,7 @@ function join(root) {
 }
 
 export const welcome = (root) => door(root, t('Set up your family'), t('This happens once. The others join later through a link from you.'),
-  [{ name: 'code', label: t('Setup code'), auto: 'off', hint: t('It was shown on the server at the end of the installation.') }, { name: 'family', label: t('Family name'), auto: 'off', maybe: true }, { name: 'name', label: t('Your first name'), auto: 'given-name' }, email(), fresh()], t('Create the family'), (v) => api('POST', 'setup', v))
+  [{ name: 'code', label: t('Setup code'), auto: 'off', hint: t('It was shown on the server at the end of the installation.') }, { name: 'family', label: t('Family name'), auto: 'off', maybe: true }, { name: 'name', label: t('Your first name'), auto: 'given-name' }, email(), fresh()], t('Create the family'), (v) => api('POST', 'setup', { ...v, language: lang.code }))
 
 export async function invite(root, token) {
   let who

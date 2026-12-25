@@ -13,7 +13,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -28,10 +27,9 @@ import (
 // is encrypted for one phone; Apple or Google only pass it on.
 
 type note struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Open  string `json:"open"`          // where a tap leads
-	Tag   string `json:"tag,omitempty"` // a newer note with the same tag replaces the old one
+	Title, Body line
+	Open        string // where a tap leads
+	Tag         string // a newer note with the same tag replaces the old one
 }
 
 type phone struct{ endpoint, p256dh, auth, app string }
@@ -215,9 +213,11 @@ func (s *server) deliverOnce(j pushJob) (int, error) {
 // Phones that only have the calendar app get only what is about events.
 func (s *server) notify(n note, topic string, people []string) {
 	for _, p := range people {
+		lang := s.languageOf(p)
+		title, text := n.Title(lang), n.Body(lang)
 		if topic != "test" {
 			// Fails for people without a sign-in, who have no list either.
-			_, _ = s.db.Exec("INSERT INTO news(id,person,title,body,open,at) VALUES(?,?,?,?,?,?)", newID(), p, n.Title, n.Body, n.Open, s.now().UnixMilli())
+			_, _ = s.db.Exec("INSERT INTO news(id,person,title,body,open,at) VALUES(?,?,?,?,?,?)", newID(), p, title, text, n.Open, s.now().UnixMilli())
 			s.changed("news")
 		}
 		rows, err := s.db.Query("SELECT f.endpoint,f.p256dh,f.auth,f.app,l.wants FROM phones f JOIN logins l ON l.person=f.person WHERE f.person=?", p)
@@ -235,11 +235,11 @@ func (s *server) notify(n note, topic string, people []string) {
 			if topic != "test" && (!wantsTopic(wants, topic) || f.app == "calendar" && topic != "events") {
 				continue
 			}
-			m := n
+			open := n.Open
 			if f.app == "calendar" {
-				m.Open = "/calendar" + strings.TrimPrefix(n.Open, "/") // stay in that app
+				open = "/calendar" + strings.TrimPrefix(n.Open, "/") // stay in that app
 			}
-			body, _ := json.Marshal(m)
+			body, _ := json.Marshal(map[string]string{"title": title, "body": text, "open": open, "tag": n.Tag})
 			select {
 			case s.push.queue <- pushJob{f, body}:
 			default:
@@ -372,6 +372,6 @@ func (s *server) handleNotificationsTest(w http.ResponseWriter, _ *http.Request,
 	if n == 0 {
 		return bad("Turn on notifications on a phone first.")
 	}
-	s.notify(note{Title: "Notifications work", Body: fmt.Sprintf("Sent to you, %s, from VA Family.", me.Name), Open: "/", Tag: "test"}, "test", []string{me.ID})
+	s.notify(note{Title: said("Notifications work"), Body: said("Sent to you, {name}, from VA Family.", "name", me.Name), Open: "/", Tag: "test"}, "test", []string{me.ID})
 	return reply(w, map[string]any{"ok": true})
 }

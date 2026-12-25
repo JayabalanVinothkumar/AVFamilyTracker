@@ -1,5 +1,5 @@
 import { h, fill, icon, D, rows, need, save, remove, persons, person, keep, labels, isParent, me, shows, api, load } from './base.js'
-import { t, tn } from './texts.js'
+import { t, tn, capital } from './texts.js'
 import { form, toast, fail, faces, segments, peopleFilter, empty, section, editLabels } from './ui.js'
 
 const weight = { high: 0, normal: 1, low: 2 }
@@ -80,7 +80,7 @@ export default async function tasks(page) {
   function draw() {
     if (f.who && f.who !== nobody && !person(f.who)) f.who = ''
     if (f.category && !labels('tasks').some((l) => l.id === f.category)) f.category = ''
-    fill(bars, segments([['open', t('Open')], ['done', t('Done')]], f.show, (show) => set({ show }), t('State')), peopleFilter(f.who, (who) => set({ who }), [[nobody, t('Nobody')]]))
+    fill(bars, segments([['open', capital(t('open'))], ['done', t('Done')]], f.show, (show) => set({ show }), t('State')), peopleFilter(f.who, (who) => set({ who }), [[nobody, t('Nobody')]]))
     more.hidden = !wide
     page.actions.firstChild.setAttribute('aria-expanded', String(wide))
     fill(more, pick('priority', t('Priority'), [['high', t('High')], ['normal', t('Normal')], ['low', t('Low')]]), pick('category', t('Category'), labels('tasks').map((l) => [l.id, l.name])), pick('repeat', t('Repeat'), rounds()))

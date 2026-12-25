@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"html"
 	"log"
 	"mime"
@@ -23,18 +22,18 @@ import (
 
 func mailReady() bool { return os.Getenv("VA_SMTP_HOST") != "" && os.Getenv("VA_SMTP_FROM") != "" }
 
-func (s *server) mailLater(to, subject, text, link string) {
+func (s *server) mailLater(to, lang, subject, text, link string) {
 	if !mailReady() {
 		return
 	}
 	go func() {
-		if err := s.sendMail(to, subject, text, link); err != nil {
+		if err := s.sendMail(to, lang, subject, text, link); err != nil {
 			log.Printf("e-mail: %v", err)
 		}
 	}()
 }
 
-func (s *server) sendMail(to, subject, text, link string) error {
+func (s *server) sendMail(to, lang, subject, text, link string) error {
 	host, port, from := os.Getenv("VA_SMTP_HOST"), env("VA_SMTP_PORT", "587"), os.Getenv("VA_SMTP_FROM")
 	sender, err := mail.ParseAddress(from)
 	if err != nil {
@@ -52,7 +51,7 @@ func (s *server) sendMail(to, subject, text, link string) error {
 		return "Content-Type: " + kind + "; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + strings.Join(append(lines, e), "\r\n") + "\r\n"
 	}
 	edge := newID()
-	page := `<div style="font:16px/1.5 sans-serif;color:#2d1130;max-width:480px"><p>` + strings.ReplaceAll(html.EscapeString(text), "\n", "<br>") + `</p><p><a href="` + html.EscapeString(link) + `" style="display:inline-block;background:#cf2c57;color:#fff;padding:12px 24px;border-radius:24px;text-decoration:none;font-weight:bold">Open</a></p><p style="font-size:14px;color:#6f5872">` + html.EscapeString(link) + `</p></div>`
+	page := `<div style="font:16px/1.5 sans-serif;color:#2d1130;max-width:480px"><p>` + strings.ReplaceAll(html.EscapeString(text), "\n", "<br>") + `</p><p><a href="` + html.EscapeString(link) + `" style="display:inline-block;background:#cf2c57;color:#fff;padding:12px 24px;border-radius:24px;text-decoration:none;font-weight:bold">` + html.EscapeString(say(lang, "Open")) + `</a></p><p style="font-size:14px;color:#6f5872">` + html.EscapeString(link) + `</p></div>`
 	msg := "From: " + sender.String() + "\r\nTo: " + to + "\r\nSubject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\nMessage-ID: <" + newID() + "@" + host + ">\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"" + edge + "\"\r\n\r\n" +
 		"--" + edge + "\r\n" + part("text/plain", text+"\n\n"+link+"\n") + "--" + edge + "\r\n" + part("text/html", page) + "--" + edge + "--\r\n"
 	dial := &net.Dialer{Timeout: 15 * time.Second}
@@ -122,7 +121,8 @@ func (s *server) handleForgot(w http.ResponseWriter, r *http.Request, _ *person)
 	if err == nil {
 		var link string
 		if link, err = s.inviteFor(id, time.Hour, ""); err == nil {
-			s.mailLater(email, "New password", fmt.Sprintf("Hello %s,\n\nyou can choose a new password with this link. It works once, for 60 minutes. If you did not ask for it, you can ignore this e-mail.", name), link)
+			lang := s.languageOf(id)
+			s.mailLater(email, lang, say(lang, "New password"), say(lang, "Hello {name},", "name", name)+"\n\n"+say(lang, "you can choose a new password with this link. It works once, for 60 minutes. If you did not ask for it, you can ignore this e-mail."), link)
 		}
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

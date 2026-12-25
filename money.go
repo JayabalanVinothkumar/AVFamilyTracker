@@ -212,9 +212,9 @@ func moneyChanged(s *server, _, row map[string]any, _ *person) {
 	}
 	switch {
 	case spent > limit:
-		s.notifyOnce("limit/over/"+cat+"/"+month, note{Title: name + ": over the limit", Body: fmt.Sprintf("%s spent of %s this month.", s.money(spent), s.money(limit)), Open: "/#/budget"}, "money", s.parents())
+		s.notifyOnce("limit/over/"+cat+"/"+month, note{Title: said("{name}: over the limit", "name", name), Body: said("{a} spent of {b} this month.", "a", s.money(spent), "b", s.money(limit)), Open: "/#/budget"}, "money", s.parents())
 	case spent*100 >= limit*80:
-		s.notifyOnce("limit/near/"+cat+"/"+month, note{Title: name + ": close to the limit", Body: fmt.Sprintf("%s spent of %s this month.", s.money(spent), s.money(limit)), Open: "/#/budget"}, "money", s.parents())
+		s.notifyOnce("limit/near/"+cat+"/"+month, note{Title: said("{name}: close to the limit", "name", name), Body: said("{a} spent of {b} this month.", "a", s.money(spent), "b", s.money(limit)), Open: "/#/budget"}, "money", s.parents())
 	}
 }
 
