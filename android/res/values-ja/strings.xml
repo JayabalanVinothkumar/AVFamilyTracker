@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where">ご家族のアプリのアドレスは？</string>
+    <string name="example">family.example.com</string>
+    <string name="connect">接続</string>
+    <string name="connecting">接続中…</string>
+    <string name="no_address">アドレスとして正しくありません。</string>
+    <string name="not_safe">自宅の外では https:// で始まるアドレスが必要です</string>
+    <string name="no_answer">このアドレスには VA Family アプリがありません。</string>
+    <string name="unreachable">いまご家族のサーバーにつながりません。</string>
+    <string name="again">もう一度試す</string>
+    <string name="change">アドレスを変更</string>
+    <string name="cancel">キャンセル</string>
+    <string name="reminders">リマインダー</string>
+    <string name="news">家族からのお知らせ</string>
+</resources>

@@ -1,0 +1,33 @@
+[Unit]
+Description=VA Family Tracker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vafamily
+EnvironmentFile=/etc/vafamily.env
+ExecStart=/opt/vafamily/current serve
+Restart=always
+RestartSec=3
+StateDirectory=vafamily
+StateDirectoryMode=0700
+# Never take the memory of the other sites on this server.
+Environment=GOMEMLIMIT=120MiB
+MemoryMax=220M
+# The app can only write to its own data folder.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

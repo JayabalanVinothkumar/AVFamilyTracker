@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">VA Family</string>
+    <string name="calendar">Our Calendar</string>
+    <string name="where">Where does your family’s app live?</string>
+    <string name="example">family.example.com</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting …</string>
+    <string name="no_address">This is not an address.</string>
+    <string name="not_safe">Outside your home, the address has to start with https://</string>
+    <string name="no_answer">No VA Family app answers at this address.</string>
+    <string name="unreachable">Your family’s server can’t be reached right now.</string>
+    <string name="again">Try again</string>
+    <string name="change">Change the address</string>
+    <string name="cancel">Cancel</string>
+    <string name="reminders">Reminders</string>
+    <string name="news">News from the family</string>
+</resources>

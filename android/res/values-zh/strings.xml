@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where">你家的应用在哪个地址？</string>
+    <string name="example">family.example.com</string>
+    <string name="connect">连接</string>
+    <string name="connecting">正在连接…</string>
+    <string name="no_address">这不是有效的地址。</string>
+    <string name="not_safe">在家以外使用时，地址必须以 https:// 开头</string>
+    <string name="no_answer">该地址没有 VA Family 应用响应。</string>
+    <string name="unreachable">目前无法连接到你家的服务器。</string>
+    <string name="again">重试</string>
+    <string name="change">更改地址</string>
+    <string name="cancel">取消</string>
+    <string name="reminders">提醒</string>
+    <string name="news">家庭动态</string>
+</resources>

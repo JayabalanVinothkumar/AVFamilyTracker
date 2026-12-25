@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where">¿Dónde vive la app de tu familia?</string>
+    <string name="example">familia.example.com</string>
+    <string name="connect">Conectar</string>
+    <string name="connecting">Conectando …</string>
+    <string name="no_address">Esto no es una dirección.</string>
+    <string name="not_safe">Fuera de casa, la dirección debe empezar por https://</string>
+    <string name="no_answer">Ninguna app VA Family responde en esta dirección.</string>
+    <string name="unreachable">Ahora no se puede llegar al servidor de tu familia.</string>
+    <string name="again">Intentar de nuevo</string>
+    <string name="change">Cambiar la dirección</string>
+    <string name="cancel">Cancelar</string>
+    <string name="reminders">Recordatorios</string>
+    <string name="news">Novedades de la familia</string>
+</resources>
