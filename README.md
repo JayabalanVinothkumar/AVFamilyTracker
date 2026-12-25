@@ -73,6 +73,8 @@ Backups are in `/var/lib/vafamily/backups`. To put one back:
     sudo vafamily restore /var/lib/vafamily/backups/family-<date>.db.gz
     sudo systemctl start vafamily
 
+Ready packages are in `packages/`, each with its checksum.
+
 ## Settings in /etc/vafamily.env
 
 All are optional. Restart with `sudo systemctl restart vafamily` afterwards.

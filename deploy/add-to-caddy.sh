@@ -6,15 +6,15 @@ FILE="${CADDYFILE:-/etc/caddy/Caddyfile}"; CONF="${VA_CONF:-/etc/vafamily.env}"
 [ "$(id -u)" = 0 ] || { echo "Please run this with sudo."; exit 1; }
 . "$CONF"
 NAME="${VA_URL#https://}"
-if grep -qF "$NAME" "$FILE"; then echo "$NAME is already in $FILE. Nothing was changed."; exit 0; fi
+if grep -qE "(^|[[:space:],/])${NAME//./\\.}([[:space:],{:]|\$)" "$FILE"; then echo "$NAME is already in $FILE. Nothing was changed."; exit 0; fi
 BLOCK="
-# VA Family Tracker: start
+# VA Family, own app: start
 $NAME {
 	encode zstd gzip
 	header Strict-Transport-Security \"max-age=31536000\"
 	reverse_proxy $VA_LISTEN
 }
-# VA Family Tracker: end"
+# VA Family, own app: end"
 echo "This is added at the end of $FILE:"; echo "$BLOCK"; echo
 read -rp "Type YES to go on: " ANSWER
 [ "$ANSWER" = YES ] || { echo "Nothing was changed."; exit 1; }
