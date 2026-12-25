@@ -97,6 +97,13 @@ services:
       TZ: ${TZ:-Europe/Berlin}
     volumes:
       - ./nginx/00-real-ip.conf:/etc/nginx/conf.d/00-real-ip.conf:ro
+      # Our own icon for the Home Screen, notifications and browser tabs.
+      - ./nginx/01-family-icon.conf:/etc/nginx/conf.d/01-family-icon.conf:ro
+      - ./icons/apple-touch-icon.png:/usr/share/nginx/html/apple-touch-icon.png:ro
+      - ./icons/icon-192.png:/usr/share/nginx/html/icon-192.png:ro
+      - ./icons/icon-512.png:/usr/share/nginx/html/icon-512.png:ro
+      - ./icons/favicon-32x32.png:/usr/share/nginx/html/favicon-32x32.png:ro
+      - ./icons/favicon-16x16.png:/usr/share/nginx/html/favicon-16x16.png:ro
     ports:
       # This server only. Caddy adds HTTPS and is the way in from outside.
       - "127.0.0.1:${APP_PORT:-3080}:80"

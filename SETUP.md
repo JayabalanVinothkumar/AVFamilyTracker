@@ -117,6 +117,12 @@ On an iPhone, notifications only work in the app opened from the Home Screen, no
 
 **Test live updates:** open **Tasks** on two phones and add a task on one. It should appear on the other within seconds.
 
+## The app icon
+
+The pictures are in `deploy/icons` and replace the ones that come with OpenFamily, also after updates. To use another picture, replace the PNG files (same names and sizes, no transparent corners), raise the number in `deploy/nginx/01-family-icon.conf`, then run `scripts/start.sh && docker restart openfamily-client`.
+
+A phone keeps the icon it got when the app was added. Delete the app from the Home Screen and add it again to see the new one. The family's data is on the server and stays, but you sign in and enable notifications again.
+
 ## Update
 
 ```bash
