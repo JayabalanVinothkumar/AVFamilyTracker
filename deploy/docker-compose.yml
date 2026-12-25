@@ -104,6 +104,11 @@ services:
       - ./icons/icon-512.png:/usr/share/nginx/html/icon-512.png:ro
       - ./icons/favicon-32x32.png:/usr/share/nginx/html/favicon-32x32.png:ro
       - ./icons/favicon-16x16.png:/usr/share/nginx/html/favicon-16x16.png:ro
+      # The calendar as a second app on the Home Screen, added from /calendar.
+      - ./icons/calendar-manifest.json:/usr/share/nginx/html/calendar-manifest.json:ro
+      - ./icons/calendar-touch-icon.png:/usr/share/nginx/html/calendar-touch-icon.png:ro
+      - ./icons/calendar-192.png:/usr/share/nginx/html/calendar-192.png:ro
+      - ./icons/calendar-512.png:/usr/share/nginx/html/calendar-512.png:ro
     ports:
       # This server only. Caddy adds HTTPS and is the way in from outside.
       - "127.0.0.1:${APP_PORT:-3080}:80"

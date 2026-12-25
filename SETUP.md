@@ -123,6 +123,18 @@ The pictures are in `deploy/icons` and replace the ones that come with OpenFamil
 
 A phone keeps the icon it got when the app was added. Delete the app from the Home Screen and add it again to see the new one. The family's data is on the server and stays, but you sign in and enable notifications again.
 
+## The calendar as its own app
+
+`https://your-name.duckdns.org/calendar` can be added to the Home Screen next to the main app. It has its own icon and opens straight on the calendar.
+
+1. In **Safari**, type or paste that address. Don't get there by tapping **Calendar** inside the app, or the phone takes the main icon.
+2. Tap **Share**, then **Add to Home Screen**, then **Add**. You can change the name there.
+3. Open it from the new icon and sign in if it asks. The iPhone keeps the two apps apart.
+
+On **Android**, Chrome may only offer the main app when that is installed already. Then add the calendar first and the main app after it.
+
+Enable notifications in the main app only, or each one arrives twice.
+
 ## Update
 
 ```bash
