@@ -142,7 +142,7 @@ export async function editEvent(e, saveAs) {
       f.account = { name: 'account', type: 'pick', menu: true, label: t('Account'), hidden: !cost, options: [...rows('accounts').filter((a) => !a.closed).map((a) => [a.id, a.name]), ['', t('No account')]] }] : []),
   ]
   form(isNew ? t('New event') : t('Edit event'), fields, { ...v, costs: !!cost, amount: cost?.amount, category: cost?.category || '', account: cost ? cost.account : undefined, d1: v.starts.slice(0, 10), t1: v.starts.slice(11) || clock, d2: v.ends.slice(0, 10), t2: v.ends.slice(11) || D.shift(`${day}T${clock}`, 60).slice(11) }, {
-    save: async ({ d1, t1, d2, t2, costs, amount, category, account, ...o }) => {
+    label: t('Save event'), save: async ({ d1, t1, d2, t2, costs, amount, category, account, ...o }) => {
       const out = { ...o, starts: allDay ? d1 : `${d1}T${t1}`, ends: allDay ? d2 : `${d2}T${t2}`, zone: allDay ? '' : v.zone || '', color: v.color || '' }
       if (saveAs) await saveAs(out)
       else {

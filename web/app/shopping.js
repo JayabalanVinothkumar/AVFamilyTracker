@@ -1,6 +1,6 @@
 import { h, fill, icon, rows, byId, need, load, save, remove, api, euro, state, labels, isParent } from './base.js'
 import { t, tn, lang } from './texts.js'
-import { form, sheet, ask, toast, fail, empty, editLabels } from './ui.js'
+import { form, sheet, ask, toast, fail, empty, editLabels, undoable } from './ui.js'
 import { products } from './products.js'
 import { connected } from './connections.js'
 
@@ -120,7 +120,7 @@ function editItem(i) {
   form(t('Edit item'), [
     { name: 'name', label: t('Item'), need: true }, { name: 'amount', label: t('Amount'), half: true }, { name: 'price', type: 'money', label: t('Price'), half: true },
     { name: 'aisle', type: 'pick', label: t('Category'), menu: true, options: aisles() }, { name: 'list', type: 'pick', label: t('List'), menu: true, options: rows('shopping_lists').map((l) => [l.id, l.name]) }, { name: 'notes', label: t('Note') }],
-  { ...i, aisle: aisles().some(([k]) => k === i.aisle) ? i.aisle : fallback() }, { save: (v) => save('shopping_items', i.id, { ...v, amount: /^0+([.,]0+)?$/.test(v.amount) ? '' : v.amount }), remove: () => remove('shopping_items', i.id) })
+  { ...i, aisle: aisles().some(([k]) => k === i.aisle) ? i.aisle : fallback() }, { label: t('Save item'), save: (v) => save('shopping_items', i.id, { ...v, amount: /^0+([.,]0+)?$/.test(v.amount) ? '' : v.amount }), remove: () => undoable('shopping_items', i) })
 }
 
 function editList(l = {}) {

@@ -1,6 +1,6 @@
 import { h, fill, icon, D, api, rows, byId, need, save, remove, labels, isParent, keep } from './base.js'
 import { t, tn } from './texts.js'
-import { form, sheet, toast, fail, empty, section, segments, partText, niceAmount, readPart, editLabels } from './ui.js'
+import { form, sheet, toast, fail, empty, section, segments, partText, niceAmount, readPart, editLabels, undoable } from './ui.js'
 import { addToList, changeAmount, currentItems, pickItems } from './shopping.js'
 import { scan } from './scan.js'
 import { helperOn } from './helper.js'
@@ -120,14 +120,14 @@ export function editMeal(m) {
     { name: 'title', label: t('What is there to eat?'), need: true, focus: !m.id, list: names.map((r) => r.title), hint: names.length ? t('Pick one of your recipes or write anything.') : null },
     { name: 'slot', type: 'pick', label: t('Meal'), options: slots() }, { name: 'date', type: 'date', label: t('Day'), need: true, half: true }, { name: 'serves', type: 'number', label: t('For how many people'), half: true, max: 99 }, { name: 'notes', label: t('Note') }],
   { slot: 'dinner', serves: rows('people').length, ...m }, {
-    save: async ({ date, slot, ...v }) => {
+    label: t('Save meal'), save: async ({ date, slot, ...v }) => {
       const r = names.find((x) => x.title.toLowerCase() === v.title.toLowerCase())
       const out = { ...v, recipe: r ? r.id : '' }
       if (!m.id) return save('meals', null, { ...out, date, slot })
       await save('meals', m.id, out)
       await moveMeal(m, date, slot)
     },
-    remove: m.id ? () => remove('meals', m.id) : null })
+    remove: m.id ? () => undoable('meals', m) : null })
 }
 
 // ---- Recipes ----
@@ -217,7 +217,7 @@ export async function editRecipe(r, above) {
     { name: 'ingredients', type: 'parts', label: t('Ingredients, one on each line'), placeholder: '200 g flour\n2 eggs\n½ tsp salt' }, { name: 'steps', type: 'long', rows: 8, label: t('Steps, one on each line') },
     { name: 'tagtext', label: t('Tags, separated by commas'), placeholder: t('quick, vegetarian') }, { name: 'link', label: t('Link'), input: 'url' }, { name: 'favourite', type: 'yes', label: t('Favourite') }, { name: 'notes', type: 'long', label: t('Notes') }],
   { serves: 4, category: labels('recipes')[1]?.id, ...r, tagtext: (r.tags || []).join(', ') }, {
-    save: ({ tagtext, ...v }) => save('recipes', r.id, { ...v, tags: tagtext.split(',').map((x) => x.trim()).filter(Boolean) }), remove: r.id ? () => remove('recipes', r.id) : null })
+    label: t('Save recipe'), save: ({ tagtext, ...v }) => save('recipes', r.id, { ...v, tags: tagtext.split(',').map((x) => x.trim()).filter(Boolean) }), remove: r.id ? () => undoable('recipes', r) : null })
 }
 
 // ---- Pantry ----
@@ -240,7 +240,7 @@ export async function pantry(page) {
     form(p.id ? t('Edit item') : t('New in the pantry'), [Object.assign(name, { name: 'name', label: t('Item'), need: true, focus: !p.id && !p.barcode }), Object.assign(amount, { name: 'amount', label: t('Amount'), half: true }), { name: 'use_by', type: 'date', label: t('Use by'), half: true }, { name: 'place', type: 'pick', label: t('Place'), options: places },
       Object.assign(code, { name: 'barcode', label: t('Barcode'), input: 'text', hint: t('Type it, use a scanner or the camera. Only the digits are looked up at Open Food Facts.') }),
       { type: 'only', el: h('button', { type: 'button', class: 'big quiet field', onclick: async () => { const digits = await scan(); if (!digits) return; code.part.el.querySelector('input').value = digits; known(digits).catch(fail) } }, icon('barcode'), t('Scan with the camera')) }, { name: 'notes', label: t('Note') }],
-    { place: place || 'fridge', ...p }, { save: (v) => save('pantry', p.id, { ...v, barcode: v.barcode.replace(/\s/g, '') }), remove: p.id ? () => remove('pantry', p.id) : null })
+    { place: place || 'fridge', ...p }, { label: t('Save item'), save: (v) => save('pantry', p.id, { ...v, barcode: v.barcode.replace(/\s/g, '') }), remove: p.id ? () => undoable('pantry', p) : null })
     code.part.el.querySelector('input').addEventListener('change', (e) => { const digits = e.target.value.replace(/\s/g, ''); if (/^\d{8,14}$/.test(digits)) known(digits).catch(fail) })
   }
   fill(page.actions, h('button', { type: 'button', class: 'round', 'aria-label': t('Scan a barcode'), onclick: async () => {

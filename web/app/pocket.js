@@ -1,7 +1,7 @@
 // Pocket money: points from tasks, bonus points, payouts and a savings goal.
 import { h, fill, icon, D, api, rows, need, load, save, remove, me, isParent, colorOf, person, euro, state } from './base.js'
 import { t, tn } from './texts.js'
-import { form, ask, toast, fail, face, section, empty } from './ui.js'
+import { form, ask, toast, fail, face, section, empty, undoable } from './ui.js'
 import { taskRow, answer, isOpen, dueOrder } from './tasks.js'
 
 const worth = () => state.hello.family.point
@@ -24,12 +24,17 @@ function history(list, named) {
     h('span', { class: 'price' + (p.amount > 0 ? ' in' : '') }, (p.amount > 0 ? '+' : '−') + Math.abs(p.amount)))))
 }
 
+// Pictures for a goal. Goals saved with an emoji show the drawing that matches it.
+const pictures = () => [['bike', t('Bike')], ['ball', t('Ball')], ['music', t('Music')], ['game', t('Game')], ['book', t('Book')], ['teddy', t('Cuddly toy')], ['paint', t('Painting')], ['skate', t('Skateboard')], ['guitar', t('Guitar')], ['plane', t('Trip')]]
+const oldSigns = { '🚲': 'bike', '⚽': 'ball', '🎧': 'music', '🎮': 'game', '📚': 'book', '🧸': 'teddy', '🎨': 'paint', '🛹': 'skate', '🎸': 'guitar', '✈️': 'plane' }
+const goalIcon = (g) => (pictures().some(([k]) => k === g.emoji) ? g.emoji : oldSigns[g.emoji]) || 'star'
+
 function editGoal(id, g = {}) {
-  const emojis = ['🚲', '⚽', '🎧', '🎮', '📚', '🧸', '🎨', '🛹', '🎸', '✈️']
+  const named = pictures()
   form(g.id ? t('Edit the goal') : t('A goal to save for'), [
     { name: 'name', label: t('What for?'), need: true, focus: !g.id, most: 80 }, { name: 'amount', type: 'money', label: t('How much does it cost?'), need: true },
-    { name: 'emoji', type: 'pick', label: t('Picture'), most: 10, options: emojis.map((e) => [e, e]) }], g, {
-    save: (v) => save('goals', g.id, { ...v, person: id }), remove: g.id ? () => remove('goals', g.id) : null })
+    { name: 'emoji', type: 'pick', label: t('Picture'), most: 10, options: named.map(([k, text]) => [k, [icon(k), h('span', { class: 'sr' }, text)]]) }], { ...g, emoji: goalIcon(g) }, {
+    label: t('Save goal'), save: (v) => save('goals', g.id, { ...v, person: id }), remove: g.id ? () => undoable('goals', g) : null })
 }
 
 function goalCard(id, big) {
@@ -38,7 +43,7 @@ function goalCard(id, big) {
   const have = pointsOf(id) * worth(), done = have >= g.amount && worth() > 0
   const reached = async () => { if (!await ask(t('{name} gets “{goal}”?', { name: person(id).name, goal: g.name }), t('The points for it are taken off.'), t('Yes, goal reached'), false)) return; try { await api('POST', `goals/${g.id}/reached`); await Promise.all([load('goals', true), load('points', true)]); toast(t('Goal reached')) } catch (e) { fail(e) } }
   return h('div', { class: 'goal' + (big ? ' large' : '') + (done ? ' reached' : '') },
-    h('span', { class: 'goal-sign', 'aria-hidden': 'true' }, g.emoji || '⭐'),
+    h('span', { class: 'goal-sign', 'aria-hidden': 'true' }, icon(goalIcon(g))),
     h('button', { type: 'button', class: 'grow', disabled: !mine, onclick: () => editGoal(id, g) }, h('b', {}, g.name), h('small', {}, done ? t('Enough saved!') : t('{a} of {b}, {c} to go', { a: euro(have), b: euro(g.amount), c: euro(g.amount - have) }))),
     h('div', { class: 'track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, Math.round((have * 100) / g.amount))), 'aria-label': g.name }, h('span', { css: { width: Math.min(100, (have * 100) / g.amount) + '%' } })),
     done && big && h('p', { class: 'cheer' }, isParent() ? null : t('You made it! Tell a parent.')),

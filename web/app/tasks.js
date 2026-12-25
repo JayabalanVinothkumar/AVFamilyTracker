@@ -1,6 +1,6 @@
 import { h, fill, icon, D, rows, need, save, remove, persons, person, keep, labels, isParent, me, shows, api, load } from './base.js'
 import { t, tn, capital } from './texts.js'
-import { form, toast, fail, faces, segments, peopleFilter, empty, section, editLabels } from './ui.js'
+import { form, toast, fail, faces, segments, peopleFilter, empty, section, editLabels, undoable } from './ui.js'
 
 const weight = { high: 0, normal: 1, low: 2 }
 export const dueOrder = (a, b) => (a.due || '9').localeCompare(b.due || '9') || weight[a.priority || 'normal'] - weight[b.priority || 'normal'] || (a.due_time || '99').localeCompare(b.due_time || '99') || a.created_at - b.created_at
@@ -53,12 +53,12 @@ export async function editTask(x) {
     { name: 'remind', type: 'yes', label: t('Remind when due'), hint: t('Without a time, the reminder comes at 9:00.') },
     { name: 'notes', type: 'long', label: t('Description') },
   ], { category: '', ...(isNew ? { remind: true, priority: 'normal', every: 1, ...x } : x), round: roundOf(x), unit: x.repeat && x.repeat !== 'none' ? x.repeat : 'daily' }, {
-    save: async ({ round, unit: u, every: n, ...v }) => {
+    label: t('Save task'), save: async ({ round, unit: u, every: n, ...v }) => {
       const [repeat, count] = round === 'own' ? [u, n || 1] : round.split('/')
       if (!v.due) v.due_time = ''
       await save('tasks', x.id, { ...v, repeat, every: +count || 1 })
     },
-    remove: isNew ? null : async () => { await remove('tasks', x.id); toast(t('Deleted')) },
+    remove: isNew ? null : () => undoable('tasks', x),
   })
 }
 
