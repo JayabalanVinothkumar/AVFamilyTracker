@@ -93,7 +93,7 @@ export default async function shopping(page) {
     const items = rows('shopping_items').filter((i) => i.list === current)
     const left = items.filter((i) => !i.done), done = items.filter((i) => i.done)
     const sum = (x) => x.reduce((s, i) => s + (i.price || 0), 0)
-    const groups = (from) => { const all = aisles(), home = (i) => (all.some(([a]) => a === i.aisle) ? i.aisle : fallback()); return all.map(([k, name]) => { const g = from.filter((i) => home(i) === k).sort((a, b) => !!a.done - !!b.done); return g.length ? h('section', { class: 'part aisle' }, h('h3', { class: 'day-name' }, name), h('div', { class: 'list' }, g.map(itemRow))) : null }) }
+    const groups = (from) => { const all = aisles(), home = (i) => (all.some(([a]) => a === i.aisle) ? i.aisle : i.aisle ? fallback() : aisleFor(i.name)); return all.map(([k, name]) => { const g = from.filter((i) => home(i) === k).sort((a, b) => !!a.done - !!b.done); return g.length ? h('section', { class: 'part aisle' }, h('h3', { class: 'day-name' }, name), h('div', { class: 'list' }, g.map(itemRow))) : null }) }
     fill(area, !items.length ? empty('cart', t('The list is empty'), t('Write what you need above. Amounts are understood too.')) : [
       shop && h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(items.length), 'aria-valuenow': String(done.length), 'aria-label': t('In the basket') }, h('span', { css: { width: (done.length * 100) / items.length + '%' } }), h('b', {}, t('{a} of {b} in the basket', { a: done.length, b: items.length }))),
       !shop && h('p', { class: 'calm' }, tn(left.length, '{n} thing to buy', '{n} things to buy')),

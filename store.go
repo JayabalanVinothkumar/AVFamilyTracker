@@ -779,7 +779,7 @@ func (s *server) reopenTask(tx *sql.Tx, row map[string]any) error {
 	return nil
 }
 
-// finishTask gives the points of a task and creates the next one if it repeats.
+// finishTask gives the points of a task and lets it go on if it repeats.
 func (s *server) finishTask(tx *sql.Tx, row map[string]any, me *person) error {
 	row["review"] = false
 	if n := num(row["points"]); n > 0 {
@@ -793,6 +793,11 @@ func (s *server) finishTask(tx *sql.Tx, row map[string]any, me *person) error {
 			}
 		}
 	}
+	return s.nextTask(tx, row)
+}
+
+// nextTask creates the next round of a repeating task.
+func (s *server) nextTask(tx *sql.Tx, row map[string]any) error {
 	if row["repeat"] == "none" {
 		return nil
 	}

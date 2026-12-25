@@ -104,12 +104,48 @@ export default async function settings(page) {
   }
 
   async function change(v) { state.hello.family = await api('PATCH', 'family', v); toast(t('Saved')); draw() }
+  const kinds = () => ({ people: t('People'), contacts: t('Contacts'), events: t('Events'), tasks: t('Tasks'), week_plan: t('Week plan'), shopping_items: t('Shopping'), pantry: t('Pantry'), recipes: t('Recipes'), meals: t('Meals'), transactions: t('Bookings'), regular_payments: t('Regular payments'), accounts: t('Accounts'), points: t('Points'), notes: t('Notes'), posts: t('Posts'), pictures: t('Pictures') })
+  // A file of the earlier app is shown first: how much comes over, what does not, and who is who.
+  async function moveIn(f) {
+    const roles = { parent: t('Parent'), child: t('Child'), student: t('Student'), other: t('Other') }, chosen = {}
+    const send = (save) => api('POST', 'import?' + new URLSearchParams({ people: JSON.stringify(chosen), ...(save ? { save: 1 } : {}) }), f)
+    const facts = (r) => {
+      const names = kinds(), sum = (key) => Object.entries(r.counts).map(([k, v]) => [names[k] || t('Other'), v[key]]).reduce((all, [k, v]) => all.set(k, (all.get(k) || 0) + v), new Map())
+      const lines = (key) => [...sum(key)].filter(([, n]) => n > 0).sort(([a], [b]) => (a === t('Other')) - (b === t('Other'))).map(([k, n]) => `${k}: ${n}`)
+      const block = (title, l, late) => l.length > 0 && h('div', { class: 'facts' }, h('h3', {}, title), h('ul', { class: 'plain-list' + (late ? ' late' : '') }, l.slice(0, 60).map((x) => h('li', {}, x)), l.length > 60 && h('li', {}, t('and {n} more', { n: l.length - 60 }))))
+      const known = [...sum('known').values()].reduce((a, b) => a + b, 0)
+      return [block(t('New here'), lines('added')), block(t('Brought up to date'), lines('changed')), known > 0 && h('p', { class: 'calm' }, t('{n} were here already', { n: known })),
+        block(t('Can’t be taken over'), [...r.left.map((x) => `${names[x.part] || t('Other')}: ${x.name || '?'}. ${t(x.why)}`), ...r.remarks.map((x) => t(x.text, { n: x.n }))], true)]
+    }
+    const first = await send()
+    sheet(t('Move in from the earlier app'), (body, close) => {
+      const list = h('div', {}), who = h('div', { class: 'list' }), go = h('button', { type: 'button', class: 'big' }, t('Take it over'))
+      const draw = (r) => fill(list, facts(r))
+      fill(who, first.people.map((p) => h('label', { class: 'row' }, h('span', { class: 'grow' }, h('b', {}, p.name), h('small', {}, roles[p.role])), h('select', { class: 'plain', onchange: async (e) => { chosen[p.id] = e.target.value; go.disabled = true; try { draw(await send()) } catch (x) { fail(x) } go.disabled = false } },
+        h('option', { value: 'new', selected: !p.person }, t('Someone new')), rows('people').map((x) => h('option', { value: x.id, selected: x.id === p.person }, x.name))))))
+      go.onclick = async () => {
+        go.disabled = true
+        go.textContent = t('Loading') + ' …'
+        try {
+          const r = await send(true)
+          close()
+          sheet(t('Import finished'), (done, shut) => done.append(...facts(r).filter(Boolean), h('p', { class: 'calm' }, t('Next: invite the family on the Family page, follow your calendars again and set up connections. A copy from before is in the backups.')), h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'big', onclick: () => { shut(); location.reload() } }, t('Done')))))
+        } catch (e) { go.disabled = false; go.textContent = t('Take it over'); fail(e) }
+      }
+      draw(first)
+      body.append(h('p', { class: 'calm' }, t('Nothing is saved yet. This is what the file would bring.')), h('div', { class: 'facts' }, h('h3', {}, t('Who is who?')), who), list,
+        h('p', { class: 'calm' }, t('Times are read as times in {zone}. Sign-ins, followed calendars and connections are not part of the file.', { zone: first.zone.replace(/_/g, ' ') })),
+        h('div', { class: 'buttons' }, go, h('button', { type: 'button', class: 'big quiet', onclick: close }, t('Cancel'))))
+    })
+  }
   const restore = h('input', { type: 'file', class: 'sr', accept: '.json,application/json', onchange: async () => {
     const f = restore.files[0]
     restore.value = ''
-    if (!f || !await ask(t('Import “{name}”?', { name: f.name }), t('What exists here stays as it is. What is missing is added.'), t('Import'), false)) return
+    if (!f) return
     try {
-      const r = await api('POST', 'import', f), names = { people: t('People'), events: t('Events'), tasks: t('Tasks'), shopping_items: t('Shopping'), transactions: t('Bookings'), recipes: t('Recipes'), meals: t('Meals'), pantry: t('Pantry'), notes: t('Notes'), posts: t('Posts'), contacts: t('Contacts') }
+      if ((await f.slice(0, 200).text()).includes('"openfamily-portable"')) return await moveIn(f)
+      if (!await ask(t('Import “{name}”?', { name: f.name }), t('What exists here stays as it is. What is missing is added.'), t('Import'), false)) return
+      const r = await api('POST', 'import', f), names = kinds()
       const other = Object.entries(r.added).filter(([k]) => !names[k]).reduce((n, [, v]) => n + v, 0)
       sheet(t('Import finished'), (body, close) => body.append(h('ul', { class: 'plain-list' }, Object.entries(r.added).filter(([k]) => names[k]).map(([k, v]) => h('li', {}, `${names[k]}: ${v}`)), other > 0 && h('li', {}, `${t('Other')}: ${other}`), h('li', {}, t('{n} were here already', { n: r.known })), r.failed > 0 && h('li', { class: 'late' }, t('{n} could not be taken over', { n: r.failed }))), h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'big', onclick: () => { close(); location.reload() } }, t('Done')))))
     } catch (e) { fail(e) }
@@ -124,7 +160,7 @@ export default async function settings(page) {
       row('filter', t('Parts of the app'), hiddenNames() || t('Everything is shown'), () => form(t('Parts of the app'), partFields(), partValues(), { save: (v) => change({ hidden: Object.keys(v).filter((k) => !v[k]) }) })),
       shows('connections') && h('a', { class: 'row', href: '#/connections' }, icon('link'), h('span', { class: 'grow' }, h('b', {}, t('Connections')), h('small', {}, t('Other apps, display links and access keys')))),
       shows('helper') && row('wand', t('AI helper'), state.hello.helper ? t('Turned on') : t('Makes entries from a sentence. Off until you set it up.'), () => helperSettings()),
-      restore, row('up', t('Import an export of this app'), t('Adds what is missing here'), () => restore.click()),
+      restore, row('up', t('Import a file'), t('An export of this app or of the earlier one'), () => restore.click()),
       h('div', { class: 'row' }, icon('clock'), h('span', { class: 'grow' }, h('b', {}, t('Nightly backup')), h('small', { class: b.problem ? 'late' : '' }, t(b.problem || '') || (b.last ? t('Last on {day}. {n} kept, 30 days at most.', { day: D.short(b.last), n: b.count }) : t('The first one runs tonight.'))))),
       h('a', { class: 'row', href: '/api/backup', download: '' }, icon('save'), h('span', { class: 'grow' }, h('b', {}, t('Download a backup')), h('small', {}, t('Keep one outside the server from time to time.')))),
       h('a', { class: 'row', href: '/api/export', download: '' }, icon('share'), h('span', { class: 'grow' }, h('b', {}, t('Export all data')), h('small', {}, t('A readable file with everything except passwords'))))))

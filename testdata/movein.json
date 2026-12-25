@@ -1,0 +1,607 @@
+{
+  "format": "openfamily-portable",
+  "version": "2.0",
+  "appVersion": "2.6.0",
+  "exportedAt": "2026-12-25T12:52:45.774Z",
+  "scope": "family",
+  "exclusions": [
+    "example"
+  ],
+  "family_settings": {
+    "currency": "EUR",
+    "disabled_modules": "[]",
+    "custom_categories": "{\"shopping\":[\"Alimentation\",\"Garden\"],\"recipe\":[\"Entrée\",\"Plat\",\"Dessert\",\"Snack\"],\"budget\":[\"Logement\",\"Alimentation\",\"Transport\",\"Santé\",\"Loisirs\",\"Abonnements\",\"Assurance\",\"Enfants\",\"Maison\",\"Autre\"],\"task\":[\"Cuisine\",\"Chambre\",\"Salle de bain\",\"Salon\",\"Extérieur\",\"École\",\"Administratif\",\"Autre\"]}",
+    "kakeibo_pillars": "{\"Loisirs\":\"wants\"}"
+  },
+  "account_refs": [
+    {
+      "id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "email": "mia@example.com",
+      "is_owner": true,
+      "language": "fr",
+      "week_start_day": null,
+      "avatar_url": null,
+      "dashboard_prefs": "{\"order\":[\"stats\",\"agenda\",\"tasks\",\"meals\",\"shopping\",\"birthdays\",\"pantry\",\"planning\",\"quick\",\"notes\"],\"hidden\":[],\"agendaView\":\"week\"}"
+    }
+  ],
+  "family_members": [
+    {
+      "id": "c3271a3f-698b-4a34-8e42-a48aafa51daf",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Ben",
+      "birth_date": null,
+      "color": "#FF4466",
+      "blood_type": null,
+      "allergies": null,
+      "vaccines": null,
+      "emergency_contact": null,
+      "medical_notes": null,
+      "avatar_url": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "role": "Enfant",
+      "medications": null,
+      "emergency_contact_name": null,
+      "emergency_contact_phone": null,
+      "notes": null,
+      "linked_user_id": null,
+      "monthly_income": "0.00",
+      "match_aliases": []
+    },
+    {
+      "id": "5ff8fcef-d725-4f83-ac85-eace0c01f9f1",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Mia",
+      "birth_date": "1988-04-12",
+      "color": "#3B82F6",
+      "blood_type": null,
+      "allergies": "[\"nuts\",\"pollen\"]",
+      "vaccines": "[\"Example 5mg\"]",
+      "emergency_contact": "{\"name\":\"Oma\",\"phone\":\"+49 000\"}",
+      "medical_notes": "n",
+      "avatar_url": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "role": "Parent",
+      "medications": "[\"Example 5mg\"]",
+      "emergency_contact_name": "Oma",
+      "emergency_contact_phone": "+49 000",
+      "notes": "n",
+      "linked_user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "monthly_income": "0.00",
+      "match_aliases": [
+        "Mimi"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "0ca2a90b-b50e-45f1-8902-a4168b5f87de",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "title": "Bins",
+      "description": null,
+      "is_completed": true,
+      "due_date": "2026-12-28T18:30:00",
+      "frequency": "Hebdomadaire",
+      "priority": "Haute",
+      "assigned_to": [
+        "5ff8fcef-d725-4f83-ac85-eace0c01f9f1",
+        "c3271a3f-698b-4a34-8e42-a48aafa51daf"
+      ],
+      "completed_at": "2026-12-25T13:52:45",
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "points": 5,
+      "pending_approval": false,
+      "category": "Cuisine"
+    },
+    {
+      "id": "58ea43e9-7f56-4061-ba97-cc9824ad9743",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "title": "Once",
+      "description": null,
+      "is_completed": false,
+      "due_date": "2026-12-30T00:00:00",
+      "frequency": "Une fois",
+      "priority": "Basse",
+      "assigned_to": [],
+      "completed_at": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "points": 0,
+      "pending_approval": false,
+      "category": null
+    }
+  ],
+  "recipes": [
+    {
+      "id": "a7213b25-29b3-4668-9ffa-76d2c708c54c",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Soup",
+      "category": "Plat",
+      "description": null,
+      "ingredients": [
+        "2 carrots",
+        "1 l water"
+      ],
+      "instructions": [
+        "Cut",
+        "Boil"
+      ],
+      "prep_time": 10,
+      "cook_time": 20,
+      "servings": 4,
+      "difficulty": "Facile",
+      "tags": [
+        "quick"
+      ],
+      "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "meal_plans": [
+    {
+      "id": "22dbd2bf-34c4-4a45-b5bb-443fe0033c77",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "date": "2026-12-28",
+      "meal_type": "Dîner",
+      "recipe_id": "a7213b25-29b3-4668-9ffa-76d2c708c54c",
+      "custom_meal": null,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    },
+    {
+      "id": "41818541-8df5-49cb-af61-75e4bd3c12a6",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "date": "2026-12-28",
+      "meal_type": "Déjeuner",
+      "recipe_id": null,
+      "custom_meal": "Leftovers",
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "budget_entries": [
+    {
+      "id": "80f3a029-a9e3-4340-a5c1-8971e76a4a9e",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "category": "Alimentation",
+      "amount": "12.30",
+      "description": "Shop",
+      "date": "2026-12-06",
+      "is_expense": true,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "assigned_to": "5ff8fcef-d725-4f83-ac85-eace0c01f9f1",
+      "account_id": "ee8d6965-4157-410e-8e3f-826f2836f3f0"
+    }
+  ],
+  "budget_limits": [
+    {
+      "id": "4ca954f3-3c49-4feb-88f3-5fb2237ccac3",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "category": "Alimentation",
+      "monthly_limit": "300.00",
+      "month": 12,
+      "year": 2026,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "shopping_items": [
+    {
+      "id": "f762101c-88d1-4893-8730-cffd5dbb035b",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Milk",
+      "category": "Alimentation",
+      "quantity": "2.00",
+      "unit": "l",
+      "price": "1.29",
+      "is_checked": false,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "homebox_entity_id": null
+    },
+    {
+      "id": "8c6dac59-5227-4234-b28b-fd38a69c1078",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Soap",
+      "category": "Alimentation",
+      "quantity": null,
+      "unit": null,
+      "price": null,
+      "is_checked": false,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "homebox_entity_id": null
+    }
+  ],
+  "shopping_list_templates": [
+    {
+      "id": "ebcfbcc9-a031-4c89-a82c-4a572d6c4780",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Weekly",
+      "items": [
+        {
+          "name": "Milk",
+          "unit": "l",
+          "category": "Alimentation",
+          "quantity": 2
+        }
+      ],
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "appointments": [
+    {
+      "id": "6a25cd5b-0a1a-4031-b505-16e55ae3de77",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "title": "Rent",
+      "description": null,
+      "start_time": "2026-12-01T00:00:00",
+      "end_time": "2026-12-01T23:59:59",
+      "location": null,
+      "family_member_ids": [],
+      "reminder_30min": false,
+      "reminder_1hour": false,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "caldav_uid": null,
+      "recurrence_frequency": "monthly",
+      "recurrence_interval": 1,
+      "recurrence_until": null,
+      "color": "#DC4A60",
+      "is_all_day": true,
+      "linked_budget_entry_id": null,
+      "linked_recurring_expense_id": "de0f1074-5a2c-4470-bef8-118e1831cc22",
+      "reminder_minutes": [],
+      "subscription_id": null,
+      "external_uid": null,
+      "external_hash": null,
+      "recurrence_weekdays": null,
+      "members_set_by_hand": false
+    },
+    {
+      "id": "e51d9edc-5796-4898-a8d9-7eb4510643c6",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "title": "Swim",
+      "description": null,
+      "start_time": "2026-12-28T17:00:00",
+      "end_time": "2026-12-28T18:00:00",
+      "location": "Pool",
+      "family_member_ids": [
+        "5ff8fcef-d725-4f83-ac85-eace0c01f9f1",
+        "c3271a3f-698b-4a34-8e42-a48aafa51daf"
+      ],
+      "reminder_30min": true,
+      "reminder_1hour": false,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "caldav_uid": null,
+      "recurrence_frequency": "weekly",
+      "recurrence_interval": 1,
+      "recurrence_until": "2027-03-31",
+      "color": "#3B82F6",
+      "is_all_day": false,
+      "linked_budget_entry_id": null,
+      "linked_recurring_expense_id": null,
+      "reminder_minutes": [
+        0,
+        30,
+        1440
+      ],
+      "subscription_id": null,
+      "external_uid": null,
+      "external_hash": null,
+      "recurrence_weekdays": [
+        1,
+        3
+      ],
+      "members_set_by_hand": false
+    },
+    {
+      "id": "0ecbd2e7-eebd-4361-bb2e-b8f4167805c3",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "title": "Trip",
+      "description": null,
+      "start_time": "2027-01-08T00:00:00",
+      "end_time": "2027-01-10T23:59:00",
+      "location": null,
+      "family_member_ids": [],
+      "reminder_30min": false,
+      "reminder_1hour": false,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "caldav_uid": null,
+      "recurrence_frequency": "none",
+      "recurrence_interval": 1,
+      "recurrence_until": null,
+      "color": "#DC4A60",
+      "is_all_day": true,
+      "linked_budget_entry_id": null,
+      "linked_recurring_expense_id": null,
+      "reminder_minutes": [],
+      "subscription_id": null,
+      "external_uid": null,
+      "external_hash": null,
+      "recurrence_weekdays": null,
+      "members_set_by_hand": false
+    }
+  ],
+  "appointment_recurrence_exceptions": [
+    {
+      "appointment_id": "e51d9edc-5796-4898-a8d9-7eb4510643c6",
+      "occurrence_date": "2026-12-30",
+      "exception_type": "override",
+      "override_data": {
+        "title": "Swim (late)",
+        "end_time": "2026-12-30T19:00",
+        "start_time": "2026-12-30T18:00"
+      },
+      "created_at": "2026-12-25T12:52:45.611Z"
+    },
+    {
+      "appointment_id": "e51d9edc-5796-4898-a8d9-7eb4510643c6",
+      "occurrence_date": "2027-01-04",
+      "exception_type": "skip",
+      "override_data": null,
+      "created_at": "2026-12-25T12:52:45.618Z"
+    }
+  ],
+  "schedule_entries": [
+    {
+      "id": "bbeb2da4-fb45-44ea-9619-60e4f9aa1411",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "family_member_id": "5ff8fcef-d725-4f83-ac85-eace0c01f9f1",
+      "schedule_type": "activity",
+      "title": "Judo",
+      "day_of_week": 2,
+      "start_time": "16:00:00",
+      "end_time": "17:00:00",
+      "specific_date": null,
+      "location": "Hall",
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "repeat_weeks": 2,
+      "repeat_from": "2026-12-29"
+    },
+    {
+      "id": "c9bd46be-8bc2-4c86-ae49-1f695ad89212",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "family_member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf",
+      "schedule_type": "school",
+      "title": "Exam",
+      "day_of_week": 4,
+      "start_time": "08:00:00",
+      "end_time": "09:00:00",
+      "specific_date": "2026-12-31",
+      "location": null,
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "repeat_weeks": 1,
+      "repeat_from": null
+    }
+  ],
+  "schedule_entry_members": [
+    {
+      "entry_id": "bbeb2da4-fb45-44ea-9619-60e4f9aa1411",
+      "family_member_id": "5ff8fcef-d725-4f83-ac85-eace0c01f9f1"
+    },
+    {
+      "entry_id": "bbeb2da4-fb45-44ea-9619-60e4f9aa1411",
+      "family_member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf"
+    },
+    {
+      "entry_id": "c9bd46be-8bc2-4c86-ae49-1f695ad89212",
+      "family_member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf"
+    }
+  ],
+  "schedule_entry_exceptions": [
+    {
+      "entry_id": "bbeb2da4-fb45-44ea-9619-60e4f9aa1411",
+      "excluded_date": "2027-01-12",
+      "created_at": "2026-12-25T12:52:45.644Z"
+    }
+  ],
+  "reward_transactions": [
+    {
+      "id": "c29409fa-b2ca-4a5a-b854-c53c58a77f47",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "member_id": "5ff8fcef-d725-4f83-ac85-eace0c01f9f1",
+      "task_id": "0ca2a90b-b50e-45f1-8902-a4168b5f87de",
+      "points": 5,
+      "type": "earn",
+      "note": "Bins",
+      "created_at": "2026-12-25T13:52:45"
+    },
+    {
+      "id": "01c1f391-f2a5-4a92-9578-87902c7ec82c",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf",
+      "task_id": "0ca2a90b-b50e-45f1-8902-a4168b5f87de",
+      "points": 5,
+      "type": "earn",
+      "note": "Bins",
+      "created_at": "2026-12-25T13:52:45"
+    },
+    {
+      "id": "3543c056-3c11-4e9c-b536-2ebddc97a28d",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf",
+      "task_id": null,
+      "points": 10,
+      "type": "adjust",
+      "note": "help",
+      "created_at": "2026-12-25T13:52:45"
+    },
+    {
+      "id": "f667b8f9-5403-40a8-93e9-1978ecb3177f",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf",
+      "task_id": null,
+      "points": -3,
+      "type": "redeem",
+      "note": "ice",
+      "created_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "reward_settings": [
+    {
+      "id": "781d911d-27f6-474a-855b-c124e3f37ef4",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "points_value": "0.2000",
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "reward_goals": [
+    {
+      "id": "2dbee9fc-0478-4fe5-b709-d38d97325a0d",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "member_id": "c3271a3f-698b-4a34-8e42-a48aafa51daf",
+      "title": "Bike",
+      "emoji": "🚲",
+      "target_amount": "50.00",
+      "status": "active",
+      "created_at": "2026-12-25T13:52:45",
+      "achieved_at": null
+    }
+  ],
+  "family_notes": [
+    {
+      "id": "43e188c2-f8bb-4979-adea-61201a759c7d",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "author_name": "Mia",
+      "content": "Hi",
+      "color": "blue",
+      "expires_at": "2026-12-31T23:59:00",
+      "created_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "recurring_expenses": [
+    {
+      "id": "de0f1074-5a2c-4470-bef8-118e1831cc22",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "label": "Rent",
+      "amount": "800.00",
+      "category": "Logement",
+      "debit_day": 1,
+      "is_active": true,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "is_expense": true,
+      "start_date": "2026-12-01",
+      "recurrence_frequency": "monthly",
+      "recurrence_interval": 1,
+      "recurrence_until": null,
+      "account_id": "ee8d6965-4157-410e-8e3f-826f2836f3f0"
+    }
+  ],
+  "recurring_expense_logs": [
+    {
+      "id": "b537a2d8-3e47-4555-a277-0fca0cb98513",
+      "recurring_expense_id": "de0f1074-5a2c-4470-bef8-118e1831cc22",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "month": 12,
+      "year": 2026,
+      "is_pointed": true,
+      "pointed_at": "2026-12-25T13:52:45",
+      "created_at": "2026-12-25T13:52:45",
+      "occurrence_date": "2026-12-01"
+    }
+  ],
+  "kakeibo_months": [
+    {
+      "id": "10a4332d-e056-46ed-8e91-c095eea6ac72",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "month": 12,
+      "year": 2026,
+      "savings_goal": "100.00",
+      "notes": "ok",
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "budget_accounts": [
+    {
+      "id": "ee8d6965-4157-410e-8e3f-826f2836f3f0",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Joint",
+      "kind": "checking",
+      "initial_balance": "100.50",
+      "opening_date": "2026-12-01",
+      "position": 0,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    },
+    {
+      "id": "f7107e2c-790c-46ef-be86-0fff77e5dca1",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Pot",
+      "kind": "savings",
+      "initial_balance": "0.00",
+      "opening_date": "2026-12-01",
+      "position": 1,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "budget_transfers": [
+    {
+      "id": "1372a4dc-07a4-4129-8389-015207709f49",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "from_account_id": "ee8d6965-4157-410e-8e3f-826f2836f3f0",
+      "to_account_id": "f7107e2c-790c-46ef-be86-0fff77e5dca1",
+      "amount": "25.00",
+      "date": "2026-12-05",
+      "note": "x",
+      "created_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "family_posts": [
+    {
+      "id": "90d3cb24-2a7b-4826-afe7-b24f48ed0757",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "author_user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "content": "Hello",
+      "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "link_url": "https://example.com/a",
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "family_post_seen": [
+    {
+      "post_id": "90d3cb24-2a7b-4826-afe7-b24f48ed0757",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "seen_at": "2026-12-25T13:52:45"
+    }
+  ],
+  "pantry_items": [
+    {
+      "id": "9137a169-2a3a-4f29-ac5b-1cf8d83f618d",
+      "user_id": "0eeab378-9a45-49b2-9bb0-90bd0e7c298c",
+      "name": "Rice",
+      "quantity": "1.50",
+      "unit": "kg",
+      "location": "cupboard",
+      "expires_on": "2027-06-01",
+      "barcode": "4000000000001",
+      "notes": null,
+      "created_at": "2026-12-25T13:52:45",
+      "updated_at": "2026-12-25T13:52:45",
+      "grocy_product_id": null
+    }
+  ]
+}

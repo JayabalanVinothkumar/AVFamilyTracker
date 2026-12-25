@@ -609,11 +609,15 @@ func (s *server) handleRemoveLogin(w http.ResponseWriter, r *http.Request, me *p
 func (s *server) handleImport(w http.ResponseWriter, r *http.Request, _ *person) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 200<<20)
 	var in map[string]json.RawMessage
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in["people"] == nil || in["events"] == nil {
+	err := json.NewDecoder(r.Body).Decode(&in)
+	if err == nil && in["family_members"] != nil {
+		return s.handleMoveIn(w, r, in)
+	}
+	if err != nil || in["people"] == nil || in["events"] == nil {
 		return bad("This is not an export of this app.")
 	}
 	added, skipped, failed := map[string]int{}, 0, 0
-	err := s.inTx(func(tx *sql.Tx) error {
+	err = s.inTx(func(tx *sql.Tx) error {
 		var pictures []struct {
 			ID, Type string
 			Data     []byte

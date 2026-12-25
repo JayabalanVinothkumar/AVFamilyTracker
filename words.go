@@ -66,4 +66,6 @@ func said(text string, pairs ...string) line {
 	return func(lang string) string { return say(lang, text, pairs...) }
 }
 
-func (s *server) languageOf(person string) string { return pickLanguage(str(s.prefs(person)["language"])) }
+func (s *server) languageOf(person string) string {
+	return pickLanguage(str(s.prefs(person)["language"]))
+}

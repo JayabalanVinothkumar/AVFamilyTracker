@@ -21,9 +21,10 @@ for (const f of readdirSync(root)) {
   if (!f.endsWith('.go') || f.endsWith('_test.go')) continue
   const code = readFileSync(new URL(f, root), 'utf8')
   // Whole sentences that reach the screen as an error.
-  for (const m of code.matchAll(/(?:\bbad\(|userError\{\d+, |errors\.New\(|bad\(fmt\.Sprintf\(|fmt\.Errorf\(|fmt\.Sprintf\(|fewerThan\("\w+", \d+, |problem = |\["problem"\] = |text = |return )"((?:[^"\\]|\\.)*)"/g)) if (/^[A-Z“].*[.!?/]$/.test(m[1]) && !/%[qsv]/.test(m[1])) screens.add(plain(m[1].replace('%d', '{n}')))
+  for (const m of code.matchAll(/(?:\bbad\(|userError\{\d+, |errors\.New\(|bad\(fmt\.Sprintf\(|fmt\.Errorf\(|fmt\.Sprintf\(|fewerThan\("\w+", \d+, |problem = |\["problem"\] = |text = |return |remark\(\w+, )"((?:[^"\\]|\\.)*)"/g)) if (/^[A-Z“].*[.!?/]$/.test(m[1]) && !/%[qsv]/.test(m[1])) screens.add(plain(m[1].replace('%d', '{n}')))
   for (const m of code.matchAll(/\b(?:say\(\w+, |said\()"((?:[^"\\]|\\.)*)"/g)) server.add(plain(m[1]))
   for (const m of code.matchAll(/"(\{name\}’s birthday is [^"]*)"/g)) server.add(m[1])
+  if (f === 'movein.go') for (const l of code.matchAll(/^\t+(?:"tasks": +|budgetWords = map\[string\]string)\{.*$/gm)) for (const m of l[0].matchAll(/: "([A-Z][^"]*)"/g)) server.add(m[1])
   if (f === 'family.go') for (const l of code.match(/firstLabels = [^]*?\n\}/)[0].matchAll(/\{("[^}]*)\}/g)) for (const m of l[1].matchAll(/"([^"]*)"/g)) server.add(m[1])
   if (f === 'auth.go') for (const l of code.matchAll(/range \[\]string\{("(?:Groceries|Salary)[^}]*)\}/g)) for (const m of l[1].matchAll(/"([^"/]*)/g)) if (/^[A-Z]/.test(m[1])) server.add(m[1])
 }

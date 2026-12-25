@@ -254,7 +254,9 @@ func eventChanged(s *server, old, row map[string]any, me *person) {
 		return // in the past
 	}
 	when := s.whenText(now, next[0], row["all_day"] == true, str(row["place"]))
-	body := func(lang string) string { return say(lang, "{name} added you: {when}", "name", me.Name, "when", when(lang)) }
+	body := func(lang string) string {
+		return say(lang, "{name} added you: {when}", "name", me.Name, "when", when(lang))
+	}
 	s.notify(note{Title: asIs(str(row["title"])), Body: body, Open: "/#/calendar/" + next[0].start.In(s.home()).Format(dateForm), Tag: "event/" + str(row["id"])}, "events", who)
 }
 
