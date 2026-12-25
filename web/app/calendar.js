@@ -1,6 +1,6 @@
-import { h, fill, icon, D, api, app, rows, byId, need, load, save, remove, persons, person, colorOf, announce } from './base.js'
-import { t } from './texts.js'
-import { form, sheet, ask, choose, toast, fail, faces, face, segments, peopleFilter, empty, reminderText } from './ui.js'
+import { h, fill, icon, D, api, app, rows, byId, newId, need, load, save, remove, persons, person, colorOf, announce, isParent, shows, euro } from './base.js'
+import { t, tn } from './texts.js'
+import { form, sheet, ask, choose, toast, fail, faces, face, segments, peopleFilter, empty, section, reminderText } from './ui.js'
 import { taskRow, editTask } from './tasks.js'
 
 let view = localStorage.getItem('calendar-view') || 'month'
@@ -18,7 +18,7 @@ const bar = (i) => {
 }
 export const titleOf = (i) => (i.kind === 'birthday' ? t('{name} turns {n}', { name: i.title, n: i.age }) : i.title)
 const timeOf = (i, day) => {
-  if (i.all_day) return i.end > i.start ? t('until {day}', { day: D.short(i.end) }) : t('All day')
+  if (i.all_day) return i.end > i.start ? t('until {day}', { day: D.fmt(i.end, { day: 'numeric', month: 'short' }) }) : t('All day')
   const a = i.start.slice(0, 10) === day ? i.start.slice(11) : '', b = i.end.slice(0, 10) === day ? i.end.slice(11) : ''
   return a && b ? (a === b ? a : `${a}–${b}`) : a ? t('from {time}', { time: a }) : b ? t('until {time}', { time: b }) : t('All day')
 }
@@ -32,6 +32,7 @@ export function itemRow(i, day) {
 
 function details(i) {
   const e = i.kind === 'event' && byId('events', i.id)
+  const cost = i.kind === 'event' && costOf(i.id)
   const line = (name, ...text) => h('p', { class: 'fact' }, icon(name), h('span', {}, text))
   const when = i.all_day ? (i.end > i.start ? `${D.long(i.start)} – ${D.long(i.end)}` : D.long(i.start))
     : i.start.slice(0, 10) === i.end.slice(0, 10) ? `${D.long(i.start)}, ${i.start.slice(11)}–${i.end.slice(11)}` : `${D.long(i.start)}, ${i.start.slice(11)} – ${D.long(i.end)}, ${i.end.slice(11)}`
@@ -39,19 +40,34 @@ function details(i) {
     i.place && h('a', { class: 'fact', href: 'https://maps.apple.com/?q=' + encodeURIComponent(i.place), target: '_blank', rel: 'noopener' }, icon('pin'), h('span', {}, i.place)),
     i.calendar && line('link', t('From the calendar {name}', { name: i.calendar })),
     e?.reminders.length > 0 && line('bell', e.reminders.map((m) => t(reminderText(m, e.all_day))).join(', ')),
+    cost && line('wallet', t('{sum} in the budget', { sum: euro(cost.amount) })),
     persons(i.people).length > 0 && h('div', { class: 'filter wrap' }, persons(i.people).map((p) => h('span', { class: 'pill' }, face(p, 'small'), p.name))),
     i.notes && h('p', { class: 'notes' }, i.notes)]
 }
 
-async function showItem(i) {
-  if (i.kind === 'event') await need('events').catch(() => {})
+// What an event costs is a booking or a regular payment that knows the event.
+const costOf = (id) => id && (rows('regular_payments').find((x) => x.event === id) || rows('transactions').find((x) => x.event === id))
+const withMoney = () => shows('budget') && app === 'family'
+const loadCosts = () => (withMoney() ? Promise.all([load('regular_payments', true), load('transactions', true), need('budget_categories', 'accounts')]) : null)
+
+export async function showItem(i) {
+  if (i.kind === 'event') await Promise.all([need('events'), loadCosts()]).catch(() => {})
+  if (i.kind === 'outside') await need('outside_extras').catch(() => {})
   sheet(titleOf(i), (body, close) => {
     body.append(...details(i).filter(Boolean))
     if (i.kind === 'event') body.append(h('div', { class: 'buttons' },
       h('button', { type: 'button', class: 'big', onclick: () => { close(); change(i) } }, t('Edit')),
       h('button', { type: 'button', class: 'big quiet red', onclick: () => { close(); drop(i) } }, icon('trash'), t('Delete'))))
-    if (i.kind === 'birthday') body.append(h('p', { class: 'hint' }, t('Birthdays come from the Family page.')))
+    if (i.kind === 'outside' && i.extra) body.append(h('p', { class: 'hint' }, t('This event belongs to another calendar. People, reminders and a note of your own can be added.')), h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'big', onclick: () => { close(); addTo(i) } }, t('Add to it'))))
+    if (i.kind === 'birthday') body.append(h('div', { class: 'buttons' }, app === 'family' && h('a', { class: 'big quiet', href: '#/family/' + i.id, onclick: close }, t('Show the person'))))
   })
+}
+
+function addTo(i) {
+  const had = rows('outside_extras').find((x) => x.key === i.extra)
+  form(i.title, [{ name: 'people', type: 'people', label: t('Who') }, { name: 'reminders', type: 'reminders', label: t('Remind'), allDay: () => i.all_day }, { name: 'notes', type: 'long', label: t('Note') }], had || { people: i.people }, {
+    save: async (v) => { await save('outside_extras', had?.id, { ...v, key: i.extra }); announce('calendar'); toast(t('Saved')) },
+    remove: had ? async () => { await remove('outside_extras', had.id); announce('calendar') } : null })
 }
 
 const which = (i, title) => choose(title, [{ value: 'one', label: t('Only {day}', { day: D.short(i.key) }), icon: 'calendar' }, { value: 'all', label: t('All dates'), icon: 'repeat' }])
@@ -85,8 +101,11 @@ async function drop(i) {
   } catch (e) { fail(e) }
 }
 
-export function editEvent(e, saveAs) {
+export async function editEvent(e, saveAs) {
   const isNew = !e.id
+  await need('people')
+  if (withMoney() && isParent()) await need('budget_categories', 'accounts', 'regular_payments', 'transactions').catch(() => {})
+  const cost = costOf(e.id)
   const now = D.now()
   const day = e.day || now.slice(0, 10)
   const hour = Math.min(22, day === now.slice(0, 10) ? +now.slice(11, 13) + 1 : 17)
@@ -116,16 +135,27 @@ export function editEvent(e, saveAs) {
     f.rule = { name: 'rule', type: 'repeat', label: t('Repeat'), start: () => f.d1.part?.input.value || v.starts.slice(0, 10), hidden: !!saveAs },
     f.rem = { name: 'reminders', type: 'reminders', label: t('Remind'), allDay: () => allDay },
     { name: 'place', label: t('Place') }, { name: 'notes', type: 'long', label: t('Notes') },
+    ...(withMoney() && isParent() && !saveAs ? [
+      { name: 'costs', type: 'yes', label: t('Costs something'), hint: t('Goes into the budget on the day of the event and moves with it.'), changed: (x) => { for (const k of ['amount', 'category', 'account']) f[k].part.el.hidden = !x } },
+      f.amount = { name: 'amount', type: 'money', label: t('Amount'), hidden: !cost, need: true, half: true },
+      f.category = { name: 'category', type: 'pick', menu: true, label: t('Category'), half: true, hidden: !cost, options: [['', t('No category')], ...rows('budget_categories').filter((c) => c.type === 'out').map((c) => [c.id, c.name])] },
+      f.account = { name: 'account', type: 'pick', menu: true, label: t('Account'), hidden: !cost, options: [...rows('accounts').filter((a) => !a.closed).map((a) => [a.id, a.name]), ['', t('No account')]] }] : []),
   ]
-  form(isNew ? t('New event') : t('Edit event'), fields, { ...v, d1: v.starts.slice(0, 10), t1: v.starts.slice(11) || clock, d2: v.ends.slice(0, 10), t2: v.ends.slice(11) || D.shift(`${day}T${clock}`, 60).slice(11) }, {
-    save: async ({ d1, t1, d2, t2, ...o }) => {
+  form(isNew ? t('New event') : t('Edit event'), fields, { ...v, costs: !!cost, amount: cost?.amount, category: cost?.category || '', account: cost ? cost.account : undefined, d1: v.starts.slice(0, 10), t1: v.starts.slice(11) || clock, d2: v.ends.slice(0, 10), t2: v.ends.slice(11) || D.shift(`${day}T${clock}`, 60).slice(11) }, {
+    save: async ({ d1, t1, d2, t2, costs, amount, category, account, ...o }) => {
       const out = { ...o, starts: allDay ? d1 : `${d1}T${t1}`, ends: allDay ? d2 : `${d2}T${t2}`, zone: allDay ? '' : v.zone || '', color: v.color || '' }
       if (saveAs) await saveAs(out)
-      else await save('events', e.id, out)
+      else {
+        // Without the row's id a second try after a failed cost would add the event twice.
+        const made = await save('events', e.id, e.id ? out : { ...out, id: follow.id ||= newId() })
+        if (costs) await api('POST', `events/${made.id}/cost`, { amount, category, account })
+        else if (cost) await api('POST', `events/${made.id}/cost`, { off: true })
+      }
       announce('calendar')
       toast(t('Saved'))
     },
   })
+  follow.id = ''
   follow.start = `${v.starts.slice(0, 10)}T${allDay ? '00:00' : v.starts.slice(11)}`
   f.d1.part.input.addEventListener('change', follow)
   f.t1.part.input.addEventListener('change', follow)
@@ -136,32 +166,46 @@ export default async function calendar(page) {
   who = page.params[1] && person(page.params[1]) ? page.params[1] : ''
   await need('tasks', 'events')
   let items = [], span = ''
-  const area = h('div', { class: 'calendar' }), bars = h('div', { class: 'cal-bars' })
-  page.body.append(bars, area)
+  const area = h('div', { class: 'calendar' }), bars = h('div', { class: 'cal-bars' }), found = h('div')
+  const input = h('input', { type: 'search', placeholder: t('Find an event'), 'aria-label': t('Find an event'), enterkeyhint: 'search', oninput: () => { clearTimeout(input.timer); input.timer = setTimeout(find, 250) } })
+  const seek = h('div', { class: 'quick', hidden: true }, input, h('button', { type: 'button', class: 'round', 'aria-label': t('Close the search'), onclick: () => search(false) }, icon('close')))
+  page.body.append(seek, bars, area, found)
+  let all = null
+  const search = (on) => { seek.hidden = !on; bars.hidden = area.hidden = on; fill(found); input.value = ''; if (on) input.focus() }
+  // Searches a year back and a year ahead, in the titles, places and notes.
+  const find = async () => {
+    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    if (!words.length) return fill(found)
+    try { all ||= await api('GET', `calendar?from=${D.add(D.today(), -365)}&to=${D.add(D.today(), 365)}`) } catch (e) { return fail(e) }
+    const hits = all.filter((i) => words.every((w) => `${titleOf(i)} ${i.place || ''} ${i.notes || ''} ${persons(i.people).map((p) => p.name).join(' ')}`.toLowerCase().includes(w)))
+    const next = hits.filter((i) => i.end.slice(0, 10) >= D.today()), past = hits.filter((i) => i.end.slice(0, 10) < D.today()).reverse()
+    const show = (list) => h('div', { class: 'list' }, list.slice(0, 60).map((i) => h('div', { class: 'dated' }, h('small', {}, D.fmt(i.start, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })), itemRow(i, i.start.slice(0, 10)))))
+    fill(found, h('p', { class: 'calm', role: 'status' }, tn(hits.length, '{n} event found', '{n} events found')), next.length > 0 && show(next), past.length > 0 && section(t('Past'), null, show(past)))
+  }
   const go = (d) => { day = d; refresh() }
   const step = (n) => go(view === 'week' ? D.add(day, 7 * n) : view === 'month' ? (() => { const m = D.months(day, n); return m.slice(0, 7) === D.today().slice(0, 7) ? D.today() : m })() : D.months(day, n))
-  fill(page.actions, h('button', { type: 'button', class: 'today', onclick: () => go(D.today()) }, t('Today')),
+  fill(page.actions, h('button', { type: 'button', class: 'round', 'aria-label': t('Find an event'), onclick: () => search(seek.hidden) }, icon('search')), h('button', { type: 'button', class: 'today', onclick: () => go(D.today()) }, t('Today')),
     h('button', { type: 'button', class: 'round', 'aria-label': t('Earlier'), onclick: () => step(-1) }, icon('left')), h('button', { type: 'button', class: 'round', 'aria-label': t('Later'), onclick: () => step(1) }, icon('right')),
     app === 'calendar' && h('a', { class: 'round narrow', href: '#/settings', 'aria-label': t('Settings') }, icon('gear')))
   page.plus(t('New event'), () => editEvent({ day }))
 
   const range = () => {
-    if (view === 'week') return [D.monday(day), D.add(D.monday(day), 6)]
+    if (view === 'week') return [D.week(day), D.add(D.week(day), 6)]
     const first = day.slice(0, 7) + '-01', last = D.add(D.months(day, 1), -1)
     if (view === 'list') return [first, D.add(D.months(day, 2), -1)]
-    return [D.monday(first), D.add(D.monday(last), 6)]
+    return [D.week(first), D.add(D.week(last), 6)]
   }
   const mine = (i) => !who || i.people.includes(who) || !i.people.length && i.kind === 'event'
   const on = (d) => items.filter((i) => mine(i) && i.start.slice(0, 10) <= d && (i.end.slice(0, 10) > d || i.end.slice(0, 10) === d && (i.all_day || i.end.slice(11) !== '00:00' || i.start.slice(0, 10) === d)))
   const tasksOn = (d) => rows('tasks').filter((x) => !x.done && x.due === d && (!who || !x.people.length || x.people.includes(who)))
 
   function draw() {
-    page.title.textContent = view === 'week' ? weekTitle(day) : D.month(day)
+    page.title.textContent = view === 'week' ? weekTitle(day) : innerWidth < 700 ? D.fmt(day, { month: 'short', year: 'numeric' }) : D.month(day)
     fill(bars, segments([['month', t('Month')], ['week', t('Week')], ['list', t('List')]], view, (v) => { view = v; localStorage.setItem('calendar-view', v); refresh() }, t('View')), peopleFilter(who, (w) => { who = w; draw() }))
     fill(area, view === 'month' ? month() : view === 'week' ? week() : list())
     if (view === 'week') area.querySelector('.week')?.scrollTo(Math.max(0, (area.querySelector('.is-day')?.offsetLeft || 0) - 48), Math.max(0, (Math.min(...on7().map((i) => D.minutes(i.start)), 9 * 60) / 60 - 0.5) * 52))
   }
-  const on7 = () => [0, 1, 2, 3, 4, 5, 6].flatMap((n) => on(D.add(D.monday(day), n))).filter((i) => !i.all_day)
+  const on7 = () => [0, 1, 2, 3, 4, 5, 6].flatMap((n) => on(D.add(D.week(day), n))).filter((i) => !i.all_day)
 
   function month() {
     const [from, to] = range(), today = D.today()
@@ -173,7 +217,7 @@ export default async function calendar(page) {
         h('span', { class: 'num' }, String(+d.slice(8))),
         h('span', { class: 'chips' }, list.slice(0, 3).map((i) => h('span', { class: 'chip', css: { '--bar': bar(i) } }, !i.all_day && i.start.slice(0, 10) === d ? h('i', {}, i.start.slice(11)) : null, titleOf(i))), n > 3 ? h('span', { class: 'chip more' }, t('{n} more', { n: n - 3 })) : due.slice(0, 3 - list.length).map((x) => h('span', { class: 'chip due' }, x.title)))))
     }
-    return [grid, dayPart(day)]
+    return [grid, h('div', { class: 'under' }, dayPart(day), comingUp(day))]
   }
 
   function dayPart(d) {
@@ -182,8 +226,13 @@ export default async function calendar(page) {
       list.length || due.length ? h('div', { class: 'list' }, list.map((i) => itemRow(i, d)), due.map(taskRow)) : h('p', { class: 'calm' }, t('Nothing planned.')))
   }
 
+  function comingUp(d) {
+    const list = items.filter((i) => mine(i) && i.start.slice(0, 10) > d && i.start.slice(0, 10) >= D.today()).slice(0, 6)
+    return list.length ? section(t('After that'), null, h('div', { class: 'list' }, list.map((i) => h('div', { class: 'dated' }, h('small', {}, D.fmt(i.start, { weekday: 'long', day: 'numeric', month: 'long' })), itemRow(i, i.start.slice(0, 10)))))) : null
+  }
+
   function week() {
-    const monday = D.monday(day), today = D.today(), hourly = 52
+    const monday = D.week(day), today = D.today(), hourly = 52
     const dates = [0, 1, 2, 3, 4, 5, 6].map((n) => D.add(monday, n))
     const col = (d) => {
       const list = on(d).filter((i) => !i.all_day && !(i.start.slice(0, 10) < d && i.end.slice(0, 10) > d))
@@ -237,10 +286,10 @@ export default async function calendar(page) {
     draw()
   }
   page.live(['tasks', 'people'], () => { if (span) draw() })
-  page.live(['calendar'], () => { span = ''; refresh() })
+  page.live(['calendar'], () => { span = ''; all = null; refresh() })
 }
 
 function weekTitle(day) {
-  const a = D.monday(day), b = D.add(a, 6)
+  const a = D.week(day), b = D.add(a, 6)
   return a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${D.fmt(b, { day: 'numeric', month: 'short' })}` : `${D.fmt(a, { day: 'numeric', month: 'short' })} – ${D.fmt(b, { day: 'numeric', month: 'short' })}`
 }

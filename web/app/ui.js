@@ -1,5 +1,5 @@
 // Parts used on many pages: sheets, forms, lists, messages.
-import { h, fill, icon, D, euroPlain, cents, api, rows, colors, colorOf, weekdays } from './base.js'
+import { h, fill, icon, D, euroPlain, cents, api, rows, colors, colorOf, currencySign, weekdays, labels, save, remove } from './base.js'
 import { t, tn } from './texts.js'
 
 export function toast(text, action) {
@@ -55,15 +55,17 @@ export const faces = (list) => list.length ? h('span', { class: 'faces' }, list.
 // ---- Pages ----
 
 export const empty = (iconName, title, detail, button) => h('div', { class: 'empty' }, icon(iconName), h('h3', {}, title), detail && h('p', {}, detail), button)
+/** A page that needs a parent's rights says so instead of showing nothing. */
+export const parentsOnly = () => empty('people', t('Only for parents'), t('A parent can look at this and change it.'))
 export const section = (title, extra, ...content) => h('section', { class: 'part' }, h('div', { class: 'part-head' }, h('h2', {}, title), extra), content)
 export function segments(options, value, onpick, label) {
   return h('div', { class: 'segments', role: 'group', 'aria-label': label || '' }, options.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => onpick(v) }, text)))
 }
-export function peopleFilter(value, onpick) {
+export function peopleFilter(value, onpick, extra = []) {
   const list = rows('people')
   if (list.length < 2) return null
   return h('div', { class: 'filter' }, h('button', { type: 'button', class: 'pill', 'aria-pressed': String(!value), onclick: () => onpick('') }, t('Everyone')),
-    list.map((p) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(value === p.id), onclick: () => onpick(value === p.id ? '' : p.id) }, face(p, 'small'), p.name)))
+    list.map((p) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(value === p.id), onclick: () => onpick(value === p.id ? '' : p.id) }, face(p, 'small'), p.name)), extra.map(([k, text]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(value === k), onclick: () => onpick(value === k ? '' : k) }, text)))
 }
 
 // ---- Pictures: made small on the phone before sending ----
@@ -86,12 +88,12 @@ const labelled = (f, el, wide) => h('div', { class: 'field' + (wide ? ' wide' : 
 
 const types = {
   text(f, v) {
-    const el = h('input', { id: f.id, type: f.input || 'text', value: v || '', placeholder: f.placeholder, autocomplete: f.auto || 'off', autocapitalize: f.input ? 'none' : 'sentences', enterkeyhint: 'done', maxlength: '500', required: f.need, autofocus: f.focus, list: f.list && f.id + 'l' })
+    const el = h('input', { id: f.id, type: f.input || 'text', value: v || '', placeholder: f.placeholder, autocomplete: f.auto || 'off', autocapitalize: f.input ? 'none' : 'sentences', enterkeyhint: 'done', maxlength: String(f.most || 500), required: f.need, autofocus: f.focus, list: f.list && f.id + 'l' })
     const box = f.list ? h('div', {}, el, h('datalist', { id: f.id + 'l' }, f.list.map((x) => h('option', { value: x })))) : el
     return { el: labelled(f, box), read: () => el.value.trim() }
   },
   long(f, v) {
-    const el = h('textarea', { id: f.id, rows: String(f.rows || 3), placeholder: f.placeholder })
+    const el = h('textarea', { id: f.id, rows: String(f.rows || 3), placeholder: f.placeholder, maxlength: String(f.most || 20000), autofocus: f.focus })
     el.value = v || ''
     return { el: labelled(f, el, true), read: () => el.value.trim() }
   },
@@ -103,7 +105,7 @@ const types = {
   },
   money(f, v) {
     const el = h('input', { id: f.id, class: f.big ? 'amount' : '', inputmode: 'decimal', value: euroPlain(v), placeholder: '0.00', autofocus: f.focus, autocomplete: 'off' })
-    return { el: labelled(f, h('div', { class: 'euro' }, el)), read: () => { const c = cents(el.value); if (c == null) throw new Error(t('Check the amount, for example 12.50')); if (f.need && !c) throw new Error(t('Enter an amount.')); return c } }
+    return { el: labelled(f, h('div', { class: 'euro' }, h('span', {}, currencySign()), el)), read: () => { const c = cents(el.value); if (c == null) throw new Error(t('Check the amount, for example 12.50')); if (f.need && !c) throw new Error(t('Enter an amount.')); return c } }
   },
   pick(f, v) {
     let value = v ?? f.options[0]?.[0] ?? ''
@@ -123,7 +125,7 @@ const types = {
   people(f, v) {
     const on = new Set(v || [])
     const box = h('div', { id: f.id, class: 'filter wrap', role: 'group', 'aria-label': f.label })
-    const draw = () => fill(box, rows('people').map((p) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(on.has(p.id)), onclick: () => { if (f.one) { const had = on.has(p.id); on.clear(); if (!had || f.need) on.add(p.id) } else if (!on.delete(p.id)) on.add(p.id); draw() } }, face(p, 'small'), p.name)))
+    const draw = () => fill(box, (f.from ? f.from() : rows('people')).map((p) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(on.has(p.id)), onclick: () => { if (f.one) { const had = on.has(p.id); on.clear(); if (!had || f.need) on.add(p.id) } else if (!on.delete(p.id)) on.add(p.id); draw() } }, face(p, 'small'), p.name)))
     draw()
     return { el: labelled(f, box, true), read: () => (f.one ? [...on][0] || '' : [...on]) }
   },
@@ -148,8 +150,13 @@ const types = {
     const draw = () => {
       const all = f.allDay() ? dayReminders : timeReminders
       const others = list.filter((m) => !all.some(([k]) => k === m))
-      fill(box, all.concat(others.map((m) => [m, reminderText(m, f.allDay())])).map(([m, text]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(list.includes(m)), onclick: () => { const i = list.indexOf(m); if (i < 0) list.push(m); else list.splice(i, 1); draw() } }, t(text))))
+      fill(box, all.concat(others.map((m) => [m, reminderText(m, f.allDay())])).map(([m, text]) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(list.includes(m)), onclick: () => { const i = list.indexOf(m); if (i < 0) put(m); else list.splice(i, 1); draw() } }, t(text))), h('button', { type: 'button', class: 'pill', onclick: own }, icon('plus'), t('Other')))
     }
+    const put = (m) => { if (list.includes(m)) return; if (list.length > 4) return toast(t('Five reminders are the most.')); list.push(m) }
+    const own = () => form(t('Remind before'), [{ name: 'n', type: 'number', label: t('How many'), half: true, min: 1, max: 40320, need: true }, { name: 'unit', type: 'pick', menu: true, half: true, label: t('Unit'), options: f.allDay() ? [['1440', t('days')], ['10080', t('weeks')]] : [['1', t('minutes')], ['60', t('hours')], ['1440', t('days')], ['10080', t('weeks')]] }], { n: f.allDay() ? 2 : 45 }, { label: t('Add'), save: (v) => {
+      const m = v.n * +v.unit
+      if (!v.n || m > 40320) throw new Error(t('Between one minute and four weeks.'))
+      put(f.allDay() ? m - 540 : m); draw() } })
     draw()
     return { el: labelled(f, box, true), read: () => list.slice().sort((a, b) => a - b), redraw: (fresh) => { if (fresh) list.splice(0, 99, ...fresh); draw() } }
   },
@@ -159,6 +166,16 @@ const types = {
     el.value = (v || []).map(partText).join('\n')
     return { el: labelled(f, el, true), read: () => el.value.split('\n').map(readPart).filter(Boolean) }
   },
+  // Days of the week, several at once.
+  days(f, v) {
+    let on = new Set(v || [])
+    const names = weekdays()
+    const box = h('div', { class: 'repeat' })
+    const draw = () => fill(box, h('div', { class: 'days' }, names.map((n, i) => h('button', { type: 'button', 'aria-pressed': String(on.has(i + 1)), 'aria-label': n, onclick: () => { if (!on.delete(i + 1)) on.add(i + 1); draw() } }, n.slice(0, 2)))),
+      h('div', { class: 'filter wrap' }, [[t('Monday to Friday'), [1, 2, 3, 4, 5]], [t('Whole week'), [1, 2, 3, 4, 5, 6, 7]]].map(([text, list]) => h('button', { type: 'button', class: 'pill', onclick: () => { on = new Set(list); draw() } }, text))))
+    draw()
+    return { el: labelled(f, box, true), read: () => [...on].sort() }
+  },
   only(f) { return { el: f.el, read: () => undefined } },
 }
 
@@ -167,6 +184,7 @@ const dayReminders = [[-540, 'On the day, 9:00'], [360, 'The evening before, 18:
 export function reminderText(m, allDay) {
   const known = (allDay ? dayReminders : timeReminders).find(([k]) => k === m)
   if (known) return known[1]
+  if (allDay && (m + 540) % 1440 === 0) return tn((m + 540) / 1440, '{n} day before, 9:00', '{n} days before, 9:00')
   if (m % 1440 === 0) return tn(m / 1440, '{n} day before', '{n} days before')
   if (m > 0 && m % 60 === 0) return tn(m / 60, '{n} hour before', '{n} hours before')
   return t('{n} minutes before', { n: m })
@@ -209,6 +227,7 @@ function repeatField(f, v) {
       freq && (!foreign || touched) && h('div', { class: 'repeat-more' },
         h('label', {}, t('Every'), h('input', { type: 'number', min: '1', max: '99', inputmode: 'numeric', value: String(every), oninput: (e) => { every = Math.max(1, +e.target.value || 1); touched = true } }), { DAILY: t('days'), WEEKLY: t('weeks'), MONTHLY: t('months'), YEARLY: t('years') }[freq]),
         freq === 'WEEKLY' && h('div', { class: 'days' }, codes.map((c, i) => h('button', { type: 'button', 'aria-pressed': String(days.has(c)), 'aria-label': names[i], onclick: () => { if (days.has(c) && days.size > 1) days.delete(c); else days.add(c); touched = true; draw() } }, names[i].slice(0, 2)))),
+        freq === 'WEEKLY' && h('div', { class: 'filter wrap' }, [[t('Monday to Friday'), codes.slice(0, 5)], [t('Weekend'), codes.slice(5)]].map(([text, list]) => h('button', { type: 'button', class: 'pill', onclick: () => { days = new Set(list); touched = true; draw() } }, text))),
         freq === 'MONTHLY' && h('div', { class: 'segments' }, [[false, t('On day {n}', { n: +start().slice(8) })], [true, t('On the {nth} {day}', { nth: nthText(), day: names[D.weekday(start())] })]].map(([k, text]) => h('button', { type: 'button', 'aria-pressed': String(byDay === k), onclick: () => { byDay = k; touched = true; draw() } }, text))),
         freq === 'MONTHLY' && !byDay && +start().slice(8) > 28 && h('small', { class: 'hint' }, t('Months without a day {n} are left out.', { n: +start().slice(8) })),
         h('label', {}, t('Until'), h('input', { type: 'date', value: until, onchange: (e) => { until = e.target.value; touched = true } }))))
@@ -262,5 +281,25 @@ export function form(title, fields, values, { save, remove, label, locked } = {}
     }
     if (!locked) el.append(h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'big' }, label || t('Save')), remove && h('button', { type: 'button', class: 'big quiet red', onclick: async () => { try { if (await remove() !== false) close() } catch (err) { fail(err) } } }, icon('trash'), t('Delete'))))
     body.append(el)
+  })
+}
+
+/** Own categories of one part: add, rename, sort, delete. */
+export function editLabels(part, title) {
+  sheet(title, (body, close) => {
+    const again = () => { close(); editLabels(part, title) }
+    const list = labels(part)
+    const move = async (i, by) => { const a = list[i], b = list[i + by]; if (!b) return; [list[i], list[i + by]] = [b, a]; try { for (const [n, l] of list.entries()) if (l.sort !== n + 1) await save('labels', l.id, { sort: n + 1 }) } catch (e) { fail(e) } again() }
+    const edit = (l) => { close(); form(l.id ? t('Edit category') : t('New category'), [{ name: 'name', label: t('Name'), need: true, focus: true, most: 60 }], l, {
+      save: async (v) => {
+        const last = list[list.length - 1] // stays the last one, because it takes in what has no place
+        await save('labels', l.id, l.id ? v : { ...v, part, sort: last.sort })
+        if (!l.id) await save('labels', last.id, { sort: last.sort + 1 })
+        editLabels(part, title)
+      },
+      remove: l.id && list.length > 1 ? async () => { if (!await ask(t('Delete “{title}”?', { title: l.name }), t('What is in it moves to “{name}”.', { name: list.filter((x) => x !== l).pop().name }), t('Delete'))) return false; await remove('labels', l.id); editLabels(part, title) } : null }) }
+    body.append(h('div', { class: 'list' }, list.map((l, i) => h('div', { class: 'row' }, h('button', { type: 'button', class: 'grow', onclick: () => edit(l) }, h('b', {}, l.name)),
+      h('button', { type: 'button', class: 'round', 'aria-label': t('Move {name} up', l), disabled: i === 0, onclick: () => move(i, -1) }, icon('up')), h('button', { type: 'button', class: 'round', 'aria-label': t('Move {name} down', l), disabled: i === list.length - 1, onclick: () => move(i, 1) }, icon('down'))))),
+    h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'big', onclick: () => edit({}) }, t('New category'))))
   })
 }

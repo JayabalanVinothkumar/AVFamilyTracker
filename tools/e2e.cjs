@@ -2,12 +2,13 @@
 // node tools/e2e.cjs <address> <setup code>   (needs Playwright, and an empty app)
 const { chromium, devices } = require('playwright')
 const [, , base, code] = process.argv
-let failed = 0
+let failed = 0, stop = false
 const errors = []
 async function step(name, fn) {
-  try { await fn(); console.log('ok    ' + name) } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + String(e.message).split('\n').slice(0, 6).join('\n      ')) }
+  if (stop) return
+  try { await fn(); console.log('ok    ' + name) } catch (e) { failed++; stop ||= /^(first|join)/.test(name); console.log('FAIL  ' + name + '\n      ' + String(e.message).split('\n').slice(0, 6).join('\n      ')) }
 }
-const watch = (page, who) => { page.on('pageerror', (e) => errors.push(who + ': ' + e.message)); page.setDefaultTimeout(6000) }
+const watch = (page, who) => { page.on('pageerror', (e) => errors.push(who + ': ' + e.message)); page.setDefaultTimeout(4000) }
 const must = (v, text) => { if (!v) throw new Error(text) }
 
 ;(async () => {
@@ -23,12 +24,14 @@ const must = (v, text) => { if (!v) throw new Error(text) }
     await one.goto(base)
     await one.fill('[name=code]', code); await one.fill('[name=family]', 'Demo'); await one.fill('[name=name]', 'Maya'); await one.fill('[name=email]', 'maya@example.com'); await one.fill('[name=password]', 'demo password')
     await one.click('button[type=submit]')
-    await one.getByRole('heading', { name: 'Today' }).waitFor()
+    for (const title of ['How should it look?', 'Who is in the family?', 'What would you like to use?']) { await one.getByRole('heading', { name: title }).waitFor(); await button(one, 'Continue').click() }
+    await button(one, 'Let’s go').click()
+    await one.locator('.windows').waitFor()
   })
   let link
   await step('add a person and make an invite link', async () => {
     await go(one, 'family'); await button(one, 'Add a person').click()
-    await sheet(one).getByLabel('Name').fill('Ravi'); await sheet(one).getByRole('button', { name: 'Parent' }).click(); await button(sheet(one), 'Save').click()
+    await sheet(one).getByLabel('Name', { exact: true }).fill('Ravi'); await sheet(one).getByRole('button', { name: 'Parent' }).click(); await button(sheet(one), 'Save').click()
     await one.locator('.person', { hasText: 'Ravi' }).click(); await sheet(one).getByRole('button', { name: 'Invite' }).click()
     link = await sheet(one).locator('input').inputValue()
     must(link.includes('/invite/#'), link)
@@ -37,8 +40,8 @@ const must = (v, text) => { if (!v) throw new Error(text) }
   const c2 = await phone(), two = await c2.newPage()
   watch(two, 'two')
   await step('join on a second phone', async () => {
-    await two.goto(link); await two.fill('[name=email]', 'ravi@example.com'); await two.fill('[name=password]', 'other password'); await two.click('button[type=submit]')
-    await two.getByRole('heading', { name: 'Today' }).waitFor()
+    await two.goto(link); await two.fill('[name=email]', 'ravi@example.com'); await two.fill('[name=password]', 'other password'); await two.fill('[name=repeat]', 'other password'); await two.click('button[type=submit]')
+    await two.locator('.windows').waitFor()
   })
   await step('a task shows on the second phone within seconds', async () => {
     await go(two, 'tasks'); await two.getByPlaceholder('Add a task').waitFor()
@@ -49,15 +52,15 @@ const must = (v, text) => { if (!v) throw new Error(text) }
   })
   await step('a weekly event, then one date moved', async () => {
     await go(one, 'calendar'); await button(one, 'New event').click()
-    const s = sheet(one)
-    await s.getByLabel('Title').fill('Choir'); await s.getByLabel('Starts').fill('2027-02-01'); await s.getByLabel('Time').first().fill('18:00')
-    must(await s.getByLabel('Ends').inputValue() === '2027-02-01' && await s.getByLabel('Time').last().inputValue() === '19:00', 'the end did not follow the start')
+    const s = sheet(one), day = one.locator('.under .part').first()
+    await s.getByLabel('Title', { exact: true }).fill('Choir'); await s.getByLabel('Starts', { exact: true }).fill('2027-02-01'); await s.getByLabel('Time', { exact: true }).first().fill('18:00')
+    must(await s.getByLabel('Ends', { exact: true }).inputValue() === '2027-02-01' && await s.getByLabel('Time', { exact: true }).last().inputValue() === '19:00', 'the end did not follow the start')
     await s.getByLabel('Repeat', { exact: true }).selectOption('WEEKLY'); await s.getByRole('button', { name: 'Ravi' }).click(); await button(s, 'Save').click()
-    await go(one, 'calendar/2027-02-08'); await one.locator('.item', { hasText: 'Choir' }).click(); await button(sheet(one), 'Edit').click()
-    await sheet(one).getByText('Only 8 Feb').click(); await sheet(one).getByLabel('Title').fill('Choir concert'); await button(sheet(one), 'Save').click()
-    await one.locator('.item', { hasText: 'Choir concert' }).waitFor()
-    await one.locator('.cell[aria-label*="15 February"]').click(); await one.locator('.item', { hasText: 'Choir' }).waitFor()
-    must(!(await one.locator('.item').innerText()).includes('concert'), 'the change reached other dates')
+    await go(one, 'calendar/2027-02-08'); await day.locator('.item', { hasText: 'Choir' }).click(); await button(sheet(one), 'Edit').click()
+    await sheet(one).getByText('Only 8 Feb').click(); await sheet(one).getByLabel('Title', { exact: true }).fill('Choir concert'); await button(sheet(one), 'Save').click()
+    await day.locator('.item', { hasText: 'Choir concert' }).waitFor()
+    await one.locator('.cell[aria-label*="15 February"]').click(); await day.locator('.item', { hasText: 'Choir' }).waitFor()
+    must(!(await day.locator('.item').innerText()).includes('concert'), 'the change reached other dates')
   })
   await step('shopping without a connection', async () => {
     await go(one, 'shopping'); const add = one.getByPlaceholder('Add, for example 2 kg potatoes')
@@ -73,7 +76,7 @@ const must = (v, text) => { if (!v) throw new Error(text) }
   })
   await step('recipe, meal plan and missing ingredients', async () => {
     await go(one, 'recipes'); await button(one, 'New recipe').click(); const s = sheet(one)
-    await s.getByLabel('Name').fill('Pancakes'); await s.getByLabel('Ingredients, one on each line').fill('250 g flour\n2 eggs\n½ tsp salt'); await button(s, 'Save').click()
+    await s.getByLabel('Name', { exact: true }).fill('Pancakes'); await s.getByLabel('Ingredients, one on each line').fill('250 g flour\n2 eggs\n½ tsp salt'); await button(s, 'Save').click()
     await go(one, 'meals'); await button(one, 'Plan a meal').click(); await sheet(one).getByLabel('What is there to eat?').fill('pancakes'); await sheet(one).getByLabel('For how many people').fill('8'); await button(sheet(one), 'Save').click()
     await button(one, 'Put missing ingredients on the list').click(); await sheet(one).getByText('500 g flour').waitFor(); await sheet(one).getByRole('button', { name: 'Add 3 things to the list' }).click()
     await go(one, 'shopping'); await one.getByText('flour', { exact: true }).waitFor()
@@ -81,6 +84,27 @@ const must = (v, text) => { if (!v) throw new Error(text) }
   await step('a booking with a comma, and the limit', async () => {
     await go(one, 'budget'); await button(one, 'New booking').click(); await sheet(one).getByLabel('Amount').fill('1.234,56'); await sheet(one).getByLabel('What for?').fill('Sofa'); await button(sheet(one), 'Save').click()
     await one.locator('.sums strong', { hasText: '1,234.56' }).waitFor()
+  })
+  await step('a task with points, checked by a parent', async () => {
+    await go(one, 'family'); await button(one, 'Add a person').click(); await sheet(one).getByLabel('Name', { exact: true }).fill('Lena'); await sheet(one).getByRole('button', { name: 'Child' }).click(); await button(sheet(one), 'Save').click()
+    await go(one, 'pocket'); await button(one, 'Bonus').click(); await sheet(one).getByLabel('Points').fill('30'); await sheet(one).locator('.big').first().click()
+    await one.getByText('30 points').waitFor()
+  })
+  await step('a post is seen by the other phone', async () => {
+    await go(one, 'posts'); await button(one, 'New post').click(); await sheet(one).locator('textarea').fill('We found a flat'); await button(sheet(one), 'Post').click()
+    await go(two, 'posts'); await two.getByText('We found a flat').waitFor(); await button(two, 'Seen').click()
+    await one.locator('.seen', { hasText: 'Ravi' }).waitFor()
+    await go(two, 'news'); await two.locator('.news').first().waitFor()
+  })
+  await step('a school week, one date called off', async () => {
+    await go(one, 'week'); await button(one, 'New entry').click(); const s = sheet(one)
+    await s.getByLabel('What?').fill('Maths'); await s.getByRole('button', { name: 'Lena' }).click(); await s.getByLabel('From').fill('08:00'); await s.getByLabel('Until').fill('09:00'); await button(s, 'Save').click()
+    await one.getByText('Maths').first().click(); await sheet(one).getByText(/^Call off/).click(); await one.locator('.off').first().waitFor()
+  })
+  await step('colours, square corners and large text stay after a restart', async () => {
+    await go(one, 'settings'); await one.getByRole('button', { name: 'Violet' }).click(); await button(one, 'Square').click(); await button(one, 'Dark').click(); await one.reload(); await one.locator('.top').waitFor()
+    must(await one.evaluate(() => document.documentElement.dataset.accent === 'violet' && document.documentElement.dataset.corners === 'square' && 'dark' in document.documentElement.dataset), 'the look was forgotten')
+    await button(one, 'Like the device').click(); await button(one, 'Round').click(); await one.getByRole('button', { name: 'Coral' }).click()
   })
   await step('the calendar on its own', async () => {
     const solo = await c1.newPage(); watch(solo, 'calendar'); await solo.goto(base + '/calendar')
@@ -92,7 +116,7 @@ const must = (v, text) => { if (!v) throw new Error(text) }
   await step('every page opens in light and dark, without sideways scrolling', async () => {
     for (const scheme of ['light', 'dark']) {
       await one.emulateMedia({ colorScheme: scheme })
-      for (const p of ['home', 'calendar', 'tasks', 'shopping', 'budget', 'meals', 'recipes', 'pantry', 'week', 'notes', 'contacts', 'family', 'settings', 'more']) {
+      for (const p of ['home', 'calendar', 'tasks', 'shopping', 'budget', 'meals', 'recipes', 'pantry', 'week', 'pocket', 'posts', 'news', 'notes', 'contacts', 'family', 'settings', 'more']) {
         await go(one, p); await one.waitForTimeout(250)
         must(await one.evaluate(() => document.documentElement.scrollWidth <= innerWidth), p + ' is wider than the screen')
       }

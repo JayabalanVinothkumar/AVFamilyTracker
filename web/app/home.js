@@ -1,33 +1,74 @@
 // Home: the family's house. Every person has a window, lit when their day has
-// something in it. Below it is everything that matters today.
-import { h, fill, svg, icon, D, api, rows, need, me, colorOf, byId, euroShort } from './base.js'
+// something in it. Below it are the blocks each person has chosen.
+import { h, fill, svg, icon, D, api, rows, need, me, colorOf, euro, euroShort, shows, state, keep, announce, person } from './base.js'
 import { t, tn } from './texts.js'
-import { face, section } from './ui.js'
+import { face, section, segments, sheet, toast, fail } from './ui.js'
 import { itemRow } from './calendar.js'
-import { taskRow, dueOrder } from './tasks.js'
+import { taskRow, dueOrder, isOpen, isLate } from './tasks.js'
 import { slots, showRecipe } from './food.js'
+import { planOn, planRow, sortedNotes, noteCard, editNote, postCard } from './around.js'
+
+const wide = ['numbers', 'limits']
+/** Every block of the page, with the part of the app it belongs to. */
+const blocks = () => ({
+  numbers: [t('Key figures'), ''], limits: [t('Warning about limits'), 'budget'], agenda: [t('Agenda'), ''], tasks: [t('Tasks'), ''], schedule: [t('Work, school and activities'), 'week'], meals: [t('Meals today'), 'meals'],
+  shopping: [t('Shopping'), ''], notes: [t('Notes'), 'notes'], post: [t('Latest post'), 'notes'], birthdays: [t('Birthdays'), ''], eat: [t('Eat first'), 'pantry'],
+})
+function order() {
+  const own = state.hello.prefs?.home, all = Object.keys(blocks())
+  if (!Array.isArray(own)) return all.map((id) => ({ id, on: true }))
+  const known = own.filter((b) => all.includes(b.id))
+  return [...known, ...all.filter((id) => !known.some((b) => b.id === id)).map((id) => ({ id, on: true }))]
+}
 
 export default async function home(page) {
-  await need('tasks', 'shopping_items', 'shopping_lists', 'meals', 'recipes', 'pantry')
+  const names = ['tasks', 'shopping_items', 'shopping_lists', 'meals', 'recipes', 'pantry', 'week_plan', 'notes', 'posts', 'budget_categories']
+  await need(...names)
   const today = D.today()
-  let items = [], money = null
+  let items = [], money = null, span = keep('home-agenda') || 'day'
   const get = async () => {
-    ;[items, money] = await Promise.all([api('GET', `calendar?from=${today}&to=${D.add(today, 14)}`), api('GET', 'money?month=' + today.slice(0, 7)).catch(() => null)])
+    ;[items, money] = await Promise.all([api('GET', `calendar?from=${D.week(today)}&to=${D.add(today, 35)}`), shows('budget') ? api('GET', 'money?month=' + today.slice(0, 7)).catch(() => null) : null])
   }
   await get()
   if (page.gone) return
   const house = h('div', { class: 'house' }), rooms = h('div', { class: 'rooms' })
   page.head.replaceWith(house)
-  page.body.append(rooms)
+  page.body.append(rooms, h('button', { type: 'button', class: 'link arrange', onclick: arrange }, t('Arrange this page')))
+  const parts = {
+    numbers: () => numbers(items, money, today), limits: () => limits(money),
+    agenda: () => agenda(items, today, span, (v) => { span = v; keep('home-agenda', v); draw() }),
+    schedule: () => schedule(today, span), tasks: () => todo(), meals: () => supper(today), shopping: () => basket(), birthdays: () => cakes(items, today), eat: () => eatFirst(today),
+    notes: () => { const l = sortedNotes().slice(0, 4); return section(t('Notes'), h('a', { class: 'link', href: '#/notes' }, t('All notes')), l.length ? h('div', { class: 'notes-grid' }, l.map(noteCard)) : h('button', { type: 'button', class: 'link', onclick: () => editNote({}) }, t('Write a note for everyone'))) },
+    post: () => { const p = rows('posts').slice().sort((a, b) => b.created_at - a.created_at)[0]; return p && section(t('Latest post'), h('a', { class: 'link', href: '#/posts' }, t('All posts')), postCard(p)) },
+  }
   const draw = () => {
     fill(house, sky(), wall(items.filter((i) => i.start.slice(0, 10) <= today && i.end.slice(0, 10) >= today)))
-    fill(rooms, day(items, today), todo(), h('div', { class: 'pair' }, supper(today), basket(), eatFirst(today), spent(money)), ahead(items, today))
+    const all = blocks(), chosen = order().filter((b) => b.on && (!all[b.id][1] || shows(all[b.id][1]))).map((b) => b.id)
+    // Two columns on a wide screen: the blocks go left and right in turn.
+    const cols = [h('div', {}), h('div', {})], top = h('div', { class: 'rooms-top' })
+    let n = 0
+    for (const id of chosen) { const el = parts[id](); if (!el) continue; if (wide.includes(id)) top.append(el); else cols[n++ % 2].append(el) }
+    for (const [i, c] of cols.entries()) [...c.children].forEach((el, k) => el.style.setProperty('order', String(k * 2 + i)))
+    fill(rooms, top, cols)
   }
-  page.live(['tasks', 'shopping_items', 'meals', 'recipes', 'pantry', 'people', 'hello'], draw)
+  page.live([...names, 'people', 'hello', 'labels'], draw)
   let busy = false
   page.live(['calendar', 'money'], async () => { if (busy) return; busy = true; try { await get(); if (!page.gone) draw() } catch {} busy = false })
   const clock = setInterval(draw, 60000)
   page.cleanup(() => clearInterval(clock))
+}
+
+function arrange() {
+  sheet(t('Arrange this page'), (body) => {
+    let list = order()
+    const all = blocks(), box = h('div', { class: 'list' })
+    const store = async (own) => { try { state.hello.prefs = await api('PATCH', 'me', { home: own }); announce('home'); announce('hello') } catch (e) { fail(e) } }
+    const draw = () => fill(box, list.map((b, i) => { const [name, part] = all[b.id], off = part && !shows(part)
+      return h('div', { class: 'row' + (off ? ' past' : '') }, h('label', { class: 'grow check-line' }, h('input', { type: 'checkbox', checked: b.on, onchange: (e) => { b.on = e.target.checked; store(list) } }), h('span', {}, h('b', {}, name), off && h('small', {}, ' ' + t('Hidden for the family')))),
+        h('button', { type: 'button', class: 'round', disabled: !i, 'aria-label': t('Move {name} up', { name }), onclick: () => { list.splice(i - 1, 0, ...list.splice(i, 1)); draw(); store(list) } }, icon('up')), h('button', { type: 'button', class: 'round', disabled: i === list.length - 1, 'aria-label': t('Move {name} down', { name }), onclick: () => { list.splice(i + 1, 0, ...list.splice(i, 1)); draw(); store(list) } }, icon('down'))) }))
+    draw()
+    body.append(h('p', { class: 'ask' }, t('This is only for you, on all your devices.')), box, h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'big quiet', onclick: () => { store(null).then(() => { list = order(); draw(); toast(t('Back to the usual order')) }) } }, t('Back to the usual order'))))
+  })
 }
 
 function sky() {
@@ -35,6 +76,7 @@ function sky() {
   const [part, words] = hour < 5 ? ['night', t('Good night')] : hour < 11 ? ['morning', t('Good morning')] : hour < 17 ? ['day', t('Hello')] : hour < 21 ? ['evening', t('Good evening')] : ['night', t('Good evening')]
   const heart = 'M0 8C-6 3-9 0-9-4a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2C9 0 6 3 0 8Z'
   return h('header', { class: 'sky ' + part },
+    h('a', { class: 'round sky-bell', href: '#/news', 'aria-label': t('Notifications') }, icon('bell'), h('span', { class: 'badge', 'data-badge': '', hidden: !state.news }, String(state.news || ''))),
     h('div', { class: 'greeting' }, h('p', {}, `${words}, ${me().name}`), h('h1', {}, D.fmt(D.today(), { weekday: 'long' })), h('p', { class: 'date' }, D.fmt(D.today(), { day: 'numeric', month: 'long' }))),
     svg('svg', { class: 'smoke', viewBox: '-20 -60 60 80', 'aria-hidden': 'true' }, svg('path', { d: heart, transform: 'translate(0 0)', fill: '#fff' }), svg('path', { d: heart, transform: 'translate(15 -26) scale(.62)', fill: '#fff', opacity: '.8' }), svg('path', { d: heart, transform: 'translate(6 -46) scale(.4)', fill: '#fff', opacity: '.6' })))
 }
@@ -43,11 +85,12 @@ function wall(todays) {
   const now = D.now()
   const windows = rows('people').map((p) => {
     const mine = todays.filter((i) => i.kind !== 'birthday' && i.people.includes(p.id))
-    const due = rows('tasks').filter((x) => !x.done && x.due && x.due <= now.slice(0, 10) && x.people.includes(p.id))
+    const due = rows('tasks').filter((x) => isOpen(x) && x.due && x.due <= now.slice(0, 10) && x.people.includes(p.id))
+    const plan = shows('week') ? planOn(now.slice(0, 10)).find((x) => x.people.includes(p.id) && (x.ends <= x.starts || x.ends > now.slice(11))) : null
     const next = mine.find((i) => i.all_day || i.end >= now)
     const birthday = todays.find((i) => i.kind === 'birthday' && i.id === p.id)
-    const lit = birthday || next || due.length
-    const line = birthday ? t('Turns {n} today', { n: birthday.age }) : next ? (next.all_day ? next.title : `${next.start.slice(11)} ${next.title}`) : due.length ? tn(due.length, '{n} task', '{n} tasks') : t('Free')
+    const lit = birthday || next || plan || due.length
+    const line = birthday ? t('Turns {n} today', { n: birthday.age }) : next ? (next.all_day ? next.title : `${next.start.slice(11)} ${next.title}`) : plan ? `${plan.starts} ${plan.title}` : due.length ? tn(due.length, '{n} task', '{n} tasks') : t('Free')
     return h('a', { class: 'window' + (lit ? ' lit' : ''), href: `#/calendar/${now.slice(0, 10)}/${p.id}`, css: { '--c': colorOf(p) } }, h('span', { class: 'pane' }, face(p, 'large')), h('b', {}, p.name), h('small', {}, line))
   })
   return h('div', { class: 'wall' },
@@ -55,47 +98,59 @@ function wall(todays) {
     h('div', { class: 'windows' }, windows))
 }
 
-function day(items, today) {
-  const list = items.filter((i) => i.start.slice(0, 10) <= today && i.end.slice(0, 10) >= today)
-  const more = h('a', { class: 'link', href: '#/calendar' }, t('Calendar'))
-  if (list.length) return section(t('Today'), more, h('div', { class: 'list' }, list.map((i) => itemRow(i, today))))
-  const next = items.find((i) => i.start.slice(0, 10) > today && i.kind !== 'birthday')
-  return section(t('Today'), more, h('p', { class: 'calm' }, next ? t('Nothing planned. Next is {title}, {day}.', { title: next.title, day: D.near(next.start).replace(/^T/, 't') }) : t('Nothing planned.')))
+const onDay = (items, d) => items.filter((i) => i.start.slice(0, 10) <= d && i.end.slice(0, 10) >= d)
+const toBuy = () => { const saved = new Set(rows('shopping_lists').filter((l) => l.saved).map((l) => l.id)); return rows('shopping_items').filter((i) => !i.done && !saved.has(i.list)) }
+
+function numbers(items, money, today) {
+  const cell = (href, n, text) => h('a', { href }, h('strong', {}, String(n)), h('span', {}, text))
+  const dates = onDay(items, today).filter((i) => i.kind !== 'birthday').length, open = rows('tasks').filter(isOpen).length, buy = toBuy().length
+  return h('div', { class: 'numbers' }, cell('#/calendar/' + today, dates, tn(dates, 'appointment today', 'appointments today')), cell('#/tasks', open, tn(open, 'open task', 'open tasks')), cell('#/shopping', buy, tn(buy, 'thing to buy', 'things to buy')), money && cell('#/budget', euroShort(money.months[11].out), t('spent this month')))
+}
+
+function limits(money) {
+  if (!money) return null
+  const over = rows('budget_categories').filter((c) => c.type === 'out' && c.month_limit && (money.categories[c.id] || 0) > c.month_limit)
+  return over.length ? h('a', { class: 'alert', href: '#/budget' }, icon('wallet'), h('div', {}, over.map((c) => h('p', {}, t('{name}: {a} over the limit of {b}', { name: c.name, a: euro(money.categories[c.id] - c.month_limit), b: euro(c.month_limit) }))))) : null
+}
+
+function agenda(items, today, span, pick) {
+  const days = span === 'week' ? [0, 1, 2, 3, 4, 5, 6].map((n) => D.add(D.week(today), n)).filter((d) => d >= today) : [today, D.add(today, 1), D.add(today, 2)]
+  const real = (d) => onDay(items, d)
+  const later = items.find((i) => i.start.slice(0, 10) > days[days.length - 1] && i.kind !== 'birthday')
+  const any = days.some((d) => real(d).length)
+  return h('section', { class: 'part' }, h('div', { class: 'part-head' }, h('h2', {}, t('Agenda')), segments([['day', t('Day')], ['week', t('Week')]], span, pick, t('Agenda'))),
+    days.map((d) => { const l = real(d); return l.length || d === today ? [h('h3', { class: 'day-name' + (d === today ? ' is-today' : '') }, D.near(d), h('small', {}, D.fmt(d, { day: 'numeric', month: 'long' }))), l.length ? h('div', { class: 'list' }, l.map((i) => itemRow(i, d))) : h('p', { class: 'calm' }, !any && later ? t('Nothing planned. Next is {title}, {day}.', { title: later.title, day: D.near(later.start.slice(0, 10)) }) : t('Nothing planned.'))] : null }))
+}
+
+function schedule(today, span) {
+  const last = span === 'week' ? D.days(today, D.add(D.week(today), 6)) + 1 : 2
+  const days = Array.from({ length: last }, (_, n) => D.add(today, n)).map((d) => [d, planOn(d)]).filter(([, l]) => l.length)
+  if (!days.length) return null
+  return section(t('Work and school'), h('a', { class: 'link', href: '#/week' }, t('Week plan')), days.map(([d, l]) => [h('h3', { class: 'day-name' }, D.near(d)), h('div', { class: 'list' }, l.map((x) => planRow(x, d)))]))
 }
 
 function todo() {
-  const list = rows('tasks').filter((x) => !x.done && (!x.people.length || x.people.includes(me().id))).sort(dueOrder)
-  const show = list.slice(0, 5)
-  return section(t('Your tasks'), h('a', { class: 'link', href: '#/tasks' }, list.length > 5 ? t('All {n}', { n: list.length }) : t('Tasks')),
-    show.length ? h('div', { class: 'list' }, show.map(taskRow)) : h('p', { class: 'calm' }, t('All done.')))
+  const all = rows('tasks').filter(isOpen).sort((a, b) => isLate(b) - isLate(a) || dueOrder(a, b)), list = all.slice(0, 5)
+  return section(t('Tasks'), h('a', { class: 'link', href: '#/tasks' }, all.length > list.length ? t('All {n}', { n: all.length }) : t('All tasks')), list.length ? h('div', { class: 'list' }, list.map(taskRow)) : h('p', { class: 'calm' }, t('Everything is done.')))
 }
-
-const room = (href, name, title, detail) => h('a', { class: 'room', href }, icon(name), h('span', {}, h('small', {}, detail), h('b', {}, title)))
 
 function supper(today) {
-  const list = rows('meals').filter((m) => m.date === today)
-  const meal = slots().map(([k]) => list.find((m) => m.slot === k)).filter(Boolean).pop()
-  if (!meal) return room('#/meals', 'meals', t('Plan a meal'), t('Nothing for today'))
-  const el = room('#/meals', 'meals', meal.title, slots().find(([k]) => k === meal.slot)[1])
-  const recipe = byId('recipes', meal.recipe)
-  if (recipe) el.addEventListener('click', (e) => { e.preventDefault(); showRecipe(recipe, meal.serves) })
-  return el
+  const list = rows('meals').filter((m) => m.date === today), all = slots()
+  list.sort((a, b) => all.findIndex(([k]) => k === a.slot) - all.findIndex(([k]) => k === b.slot))
+  return section(t('Meals today'), h('a', { class: 'link', href: '#/meals' }, t('This week')), list.length ? h('div', { class: 'list' }, list.map((m) => { const r = rows('recipes').find((x) => x.id === m.recipe); return h(r ? 'button' : 'div', { type: r ? 'button' : null, class: 'row', onclick: r ? () => showRecipe(r, m.serves) : null }, h('span', { class: 'time' }, all.find(([k]) => k === m.slot)[1]), h('span', { class: 'grow' }, h('b', {}, m.title), m.notes && h('small', {}, m.notes)), r && icon('recipe')) })) : h('p', { class: 'calm' }, t('Nothing planned to eat yet.')))
 }
-function basket() {
-  const saved = new Set(rows('shopping_lists').filter((l) => l.saved).map((l) => l.id))
-  const n = rows('shopping_items').filter((i) => !i.done && !saved.has(i.list)).length
-  return room('#/shopping', 'cart', n ? tn(n, '{n} thing to buy', '{n} things to buy') : t('Nothing to buy'), t('Shopping'))
-}
-function eatFirst(today) {
-  const p = rows('pantry').filter((x) => x.use_by).sort((a, b) => a.use_by.localeCompare(b.use_by))[0]
-  if (!p || D.days(today, p.use_by) > 7) return null
-  return room('#/pantry', 'pantry', p.name, D.days(today, p.use_by) < 0 ? t('Past its date') : t('Use by {day}', { day: D.near(p.use_by).replace(/^T/, 't') }))
-}
-const spent = (money) => money && room('#/budget', 'wallet', euroShort(money.months[11].out), t('Spent in {month}', { month: D.fmt(D.today(), { month: 'long' }) }))
 
-function ahead(items, today) {
-  const list = items.filter((i) => i.start.slice(0, 10) > today).slice(0, 8)
-  if (!list.length) return null
-  const days = [...new Set(list.map((i) => i.start.slice(0, 10)))]
-  return section(t('Coming up'), null, days.map((d) => [h('h3', { class: 'day-name' }, D.near(d), h('small', {}, D.fmt(d, { day: 'numeric', month: 'long' }))), h('div', { class: 'list' }, list.filter((i) => i.start.slice(0, 10) === d).map((i) => itemRow(i, d)))]))
+function basket() {
+  const l = toBuy()
+  return section(t('Shopping'), h('a', { class: 'link', href: '#/shopping' }, t('Whole list')), h('p', { class: 'calm' }, l.length ? l.slice(0, 8).map((i) => i.name).join(', ') + (l.length > 8 ? ' ' + t('and {n} more', { n: l.length - 8 }) : '') : t('Nothing to buy')))
+}
+
+function cakes(items, today) {
+  const l = items.filter((i) => i.kind === 'birthday' && i.start >= today).slice(0, 4)
+  return l.length ? section(t('Birthdays'), null, h('div', { class: 'list' }, l.map((i) => h('a', { class: 'row', href: '#/family/' + i.id }, face(person(i.id), 'small'), h('span', { class: 'grow' }, h('b', {}, t('{name} turns {n}', { name: i.title, n: i.age })), h('small', {}, D.near(i.start) === D.short(i.start) ? tn(D.days(today, i.start), 'in {n} day', 'in {n} days') : D.near(i.start))), icon('cake'))))) : null
+}
+
+function eatFirst(today) {
+  const l = rows('pantry').filter((x) => x.use_by && D.days(today, x.use_by) <= 7).sort((a, b) => a.use_by.localeCompare(b.use_by)).slice(0, 5)
+  return l.length ? section(t('Eat first'), h('a', { class: 'link', href: '#/pantry' }, t('Pantry')), h('div', { class: 'list' }, l.map((p) => h('a', { class: 'row', href: '#/pantry' }, h('span', { class: 'grow' }, h('b', {}, p.name)), h('small', { class: p.use_by < today ? 'late' : '' }, p.use_by < today ? t('Past its date') : D.near(p.use_by)))))) : null
 }

@@ -4,6 +4,8 @@ The app's own code belongs to its owner. It uses the libraries below, all under 
 
 The font Baloo Thambi 2 is under the SIL Open Font License, see web/fonts/OFL.txt. The Go runtime and standard library are under the BSD licence of golang.org/x.
 
+Product names for scanned barcodes come from Open Food Facts (https://openfoodfacts.org), whose data is under the Open Database License. The app asks for one product at a time, only when someone scans a barcode it doesn't know yet, and sends nothing but the number.
+
 ## github.com/dustin/go-humanize v1.1.0
 
 ```

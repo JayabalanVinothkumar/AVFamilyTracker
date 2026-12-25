@@ -11,7 +11,10 @@ Written from scratch. It shares no code with any other family app, and this bran
 | `store.go` | What the family keeps: every field of every part, and who may change it |
 | `auth.go` | Passwords, sign-ins, invite links |
 | `events.go`, `rule.go`, `ics.go` | Calendar, repeating dates, calendar files |
-| `money.go` | Budget, in whole cents |
+| `money.go`, `cost.go` | Budget, in whole cents, and what an event costs |
+| `family.go` | Family settings, points, labels, posts, requests to join, import and export |
+| `fetch.go` | Recipes from a web page, names of scanned barcodes |
+| `mail.go`, `secret.go` | E-mails for invites and forgotten passwords, encrypted settings |
 | `clock.go`, `push.go` | Reminders and notifications |
 | `backup.go` | Nightly backups (30 days) and restore |
 | `web/` | The screens. All texts go through `t()`, see `web/app/texts.js` |

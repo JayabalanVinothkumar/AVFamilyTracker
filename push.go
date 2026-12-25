@@ -213,6 +213,11 @@ func (s *server) deliverOnce(j pushJob) (int, error) {
 // Phones that only have the calendar app get only what is about events.
 func (s *server) notify(n note, topic string, people []string) {
 	for _, p := range people {
+		if topic != "test" {
+			// Fails for people without a sign-in, who have no list either.
+			_, _ = s.db.Exec("INSERT INTO news(id,person,title,body,open,at) VALUES(?,?,?,?,?,?)", newID(), p, n.Title, n.Body, n.Open, s.now().UnixMilli())
+			s.changed("news")
+		}
 		rows, err := s.db.Query("SELECT f.endpoint,f.p256dh,f.auth,f.app,l.wants FROM phones f JOIN logins l ON l.person=f.person WHERE f.person=?", p)
 		if err != nil {
 			log.Printf("notify: %v", err)
@@ -289,7 +294,7 @@ func (s *server) handleNotifications(w http.ResponseWriter, r *http.Request, me 
 		return err
 	}
 	out := map[string]bool{}
-	for _, t := range []string{"events", "tasks", "birthdays", "money"} {
+	for _, t := range []string{"events", "tasks", "birthdays", "money", "posts", "family"} {
 		out[t] = wantsTopic(wants, t)
 	}
 	var n int

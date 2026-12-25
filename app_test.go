@@ -407,7 +407,7 @@ func TestCalendarFiles(t *testing.T) {
 		_, b := mum.raw("POST", "/api/calendar/import", []byte(sampleFile))
 		m := map[string]int{}
 		_ = json.Unmarshal(b, &m)
-		if got := strings.TrimSuffix(strings.TrimPrefix(fmt.Sprint(m), "map["), "]"); got != w {
+		if got := fmt.Sprintf("added:%d failed:%d known:%d", m["added"], m["failed"], m["known"]); got != w {
 			t.Errorf("import %d: %s", i+1, got)
 		}
 		if got := show(); got != want {
@@ -475,8 +475,13 @@ func TestTasks(t *testing.T) {
 	if open() != "2027-01-31" {
 		t.Fatalf("after taking the tick back: %s", open())
 	}
-	if code, _ := mum.try("POST", "/api/c/tasks", map[string]any{"title": "x", "repeat": "daily"}); code != 400 {
-		t.Error("a repeat without a date was accepted")
+	// Without a due date the next one opens with the next period.
+	id = mum.ok("POST", "/api/c/tasks", map[string]any{"title": "x", "repeat": "weekly"})["id"].(string)
+	next := mum.ok("PATCH", "/api/c/tasks/"+id, map[string]any{"done": true})["next_id"].(string)
+	for _, x := range mum.list("/api/c/tasks") {
+		if x["id"] == next && (x["opens"] != "2027-03-15" || x["due"] != "") {
+			t.Errorf("next one opens on %v", x["opens"])
+		}
 	}
 }
 
@@ -485,7 +490,7 @@ func TestMoney(t *testing.T) {
 	mum := f.parent()
 	bank := mum.list("/api/c/accounts")[0]["id"].(string)
 	mum.ok("PATCH", "/api/c/accounts/"+bank, map[string]any{"opening": 100000})
-	cash := mum.ok("POST", "/api/c/accounts", map[string]any{"name": "Cash"})["id"].(string)
+	cash := mum.ok("POST", "/api/c/accounts", map[string]any{"name": "Cash", "opened": "2027-01-01"})["id"].(string)
 	var food, salary string
 	for _, c := range mum.list("/api/c/budget_categories") {
 		switch c["name"] {
@@ -546,11 +551,14 @@ func TestMoney(t *testing.T) {
 	if strings.Join(dates, " ") != "2027-03-31 2027-02-28 2027-01-31" {
 		t.Errorf("regular payments: %v", dates)
 	}
-	if code, _ := mum.try("DELETE", "/api/c/accounts/"+cash, nil); code != 400 {
-		t.Error("an account with bookings was deleted")
+	mum.ok("DELETE", "/api/c/accounts/"+cash, nil)
+	for _, b := range mum.list("/api/c/transactions") {
+		if b["type"] == "move" || b["title"] == "Phone" && b["account"] != "" {
+			t.Errorf("after deleting the account: %v", b)
+		}
 	}
 	mum.ok("DELETE", "/api/c/budget_categories/"+food, nil)
-	if euros(123456789) != "€1,234,567.89" || euros(-5) != "-€0.05" {
+	if f.s.money(123456789) != "€1,234,567.89" || f.s.money(-5) != "-€0.05" {
 		t.Error("amount text")
 	}
 }
@@ -699,4 +707,13 @@ func TestExportHasNoSecrets(t *testing.T) {
 			t.Errorf("the export contains %s", w)
 		}
 	}
+}
+
+func (u *user) parse(b []byte) map[string]any {
+	u.t.Helper()
+	m := map[string]any{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		u.t.Fatalf("%v: %s", err, b)
+	}
+	return m
 }

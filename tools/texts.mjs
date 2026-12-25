@@ -5,7 +5,8 @@ const found = new Set()
 for (const f of readdirSync(dir)) {
   if (!f.endsWith('.js') || f === 'texts.js') continue
   const code = readFileSync(new URL(f, dir), 'utf8')
-  for (const m of code.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) found.add(m[1])
-  for (const m of code.matchAll(/\btn\([^']*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'/g)) found.add(m[1]).add(m[2])
+  // t('text'), and tn(n, 'one', 'many') whose second text may follow any expression.
+  for (const m of code.matchAll(/\bt\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g)) found.add(m[1] ?? m[2])
+  for (const m of code.matchAll(/\btn\((?:[^'()]|\([^()]*\))*,\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'/g)) found.add(m[1]).add(m[2])
 }
 for (const text of [...found].sort()) console.log(`'${text}': '',`)

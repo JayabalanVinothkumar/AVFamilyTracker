@@ -43,7 +43,16 @@ func newServer(dataDir, base, zone string) (*server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("database: %w", err)
 	}
-	s := &server{db: db, home: home, baseURL: base, dataDir: dataDir, now: time.Now, hashing: make(chan struct{}, 2)}
+	s := &server{foodFacts: foodFacts, db: db, baseURL: base, dataDir: dataDir, now: time.Now, hashing: make(chan struct{}, 2)}
+	if s.key, err = secretKey(dataDir); err != nil {
+		return nil, err
+	}
+	s.place.Store(home)
+	if z := s.familySettings().Zone; z != "" {
+		if l, err := time.LoadLocation(z); err == nil {
+			s.place.Store(l)
+		}
+	}
 	return s, s.loadPages()
 }
 
@@ -126,7 +135,7 @@ func run(command, arg string) error {
 		}
 		return err
 	case "backup":
-		p, err := s.backup("manual-" + s.now().In(s.home).Format("2006-01-02-150405") + ".db.gz")
+		p, err := s.backup("manual-" + s.now().In(s.home()).Format("2006-01-02-150405") + ".db.gz")
 		if err == nil {
 			fmt.Println("Backup written:", p)
 		}

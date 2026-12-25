@@ -1,56 +1,76 @@
-import { h, fill, icon, rows, byId, need, load, save, remove, api, euro, state } from './base.js'
-import { t, tn } from './texts.js'
-import { form, sheet, ask, toast, fail, empty } from './ui.js'
+import { h, fill, icon, rows, byId, need, load, save, remove, api, euro, state, labels, isParent } from './base.js'
+import { t, tn, lang } from './texts.js'
+import { form, sheet, ask, toast, fail, empty, editLabels } from './ui.js'
+import { products } from './products.js'
 
-// In the order most shops are laid out.
-export const aisles = () => [['produce', t('Fruit and vegetables')], ['bakery', t('Bread')], ['dairy', t('Milk, eggs, cheese')], ['meat', t('Meat and fish')], ['frozen', t('Frozen')], ['dry', t('Rice, pasta, tins')], ['spices', t('Spices and sauces')], ['snacks', t('Snacks and sweets')], ['drinks', t('Drinks')], ['care', t('Bathroom and health')], ['home', t('Cleaning and home')], ['kids', t('Baby and children')], ['', t('Other')]]
-const words = {
-  produce: 'apple banana tomato potato onion garlic ginger carrot salad lettuce cucumber lemon lime orange berry berries grape mango avocado spinach broccoli cauliflower pepper chilli mushroom coriander parsley basil mint okra aubergine courgette bean beans beetroot cabbage corn fruit vegetable pear melon leek radish celery pumpkin pineapple kiwi',
-  bakery: 'bread roll rolls toast bun buns baguette croissant pretzel naan wrap tortilla', dairy: 'milk egg eggs cheese butter yoghurt yogurt cream quark paneer curd ghee mozzarella feta skyr',
-  meat: 'chicken beef pork fish salmon tuna mince sausage ham bacon lamb prawn prawns shrimp turkey mutton', frozen: 'frozen ice-cream pizza', dry: 'rice pasta noodle noodles flour sugar lentil lentils dal chickpeas cereal oats muesli oil vinegar tin tins honey jam peanut semolina couscous quinoa',
-  spices: 'salt spice spices turmeric cumin masala cinnamon ketchup mustard mayonnaise soy sauce curry cardamom clove cloves', snacks: 'chocolate crisps chips biscuit biscuits cookie cookies nuts sweets gum cake', drinks: 'water juice coffee tea beer wine cola lemonade soda',
-  care: 'shampoo soap toothpaste toothbrush deodorant tissue tissues razor plaster sunscreen cream-hand toilet', home: 'detergent sponge foil bin bags bulb battery batteries cleaner candle napkins', kids: 'nappies diapers wipes formula',
-}
-const lookup = new Map(Object.entries(words).flatMap(([k, v]) => v.split(' ').map((w) => [w, k])))
-export function aisleFor(name) {
-  const same = rows('shopping_items').findLast?.((i) => i.name.toLowerCase() === name.toLowerCase() && i.aisle)
-  if (same) return same.aisle
-  if (/toilet paper|kitchen roll/i.test(name)) return 'home'
-  if (/^frozen/i.test(name)) return 'frozen'
-  for (const w of name.toLowerCase().split(/[\s,]+/).reverse()) {
-    const hit = lookup.get(w) || lookup.get(w.replace(/(oe)?s$/, (m) => (m === 'oes' ? 'o' : '')))
-    if (hit) return hit
+// Every category knows its own words: what was put there before, and for the
+// ones a family starts with a list of common products.
+export const aisles = () => labels('shopping').map((l) => [l.id, l.name])
+const fallback = () => aisles().slice(-1)[0]?.[0] || ''
+let lookup = null, lookupFor = ''
+function words() {
+  if (lookupFor !== lang.code) {
+    lookupFor = lang.code
+    lookup = new Map()
+    for (const code of new Set(['en', lang.code])) for (const [id, list] of Object.entries(products[code] || {})) for (const p of list.split(',')) lookup.set(p.trim().toLowerCase(), id)
   }
-  return ''
+  return lookup
+}
+const single = (w) => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/(?<=..)(en|s)$/, '')
+export function aisleFor(name) {
+  const low = name.toLowerCase().trim()
+  const exists = (id) => aisles().some(([k]) => k === id)
+  const same = rows('shopping_items').findLast?.((i) => i.name.toLowerCase() === low && exists(i.aisle))
+  if (same) return same.aisle
+  const known = words(), tries = [low, ...low.split(/[\s,]+/).reverse()]
+  for (const w of tries) for (const x of [w, single(w), w + 's', w + 'es']) if (known.has(x) && exists(known.get(x))) return known.get(x)
+  for (const [w, id] of known) if (w.length > 4 && low.includes(single(w)) && exists(id)) return id // Vollmilch, Kirschtomaten
+  return fallback()
 }
 
-const amountForm = /^(\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|x|×|packs?|cans?|bottles?|pieces?)?)\s+(.+)$/i
+const amountForm = /^(\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|x|×|packs?|cans?|bottles?|pieces?|Pck\.?|Dosen?|Flaschen?|Stück)?)\s+(.+)$/i
 export function readItem(text) {
   const m = text.trim().match(amountForm)
   return m ? { amount: m[1].replace(/\s*[x×]$/i, ''), name: m[2] } : { amount: '', name: text.trim() }
+}
+/** One more or one less, in steps that suit the unit. Zero is no amount. */
+export function changeAmount(text, by) {
+  const m = (text || '').match(/^(\d+(?:[.,]\d+)?)(.*)$/)
+  if (!m) return by > 0 ? (text ? '2 ' + text : '2') : text
+  const n = +m[1].replace(',', '.'), step = /^\s*(g|ml)\b/i.test(m[2]) ? (n >= 1000 ? 250 : n > 100 || n === 100 && by > 0 ? 100 : 10) : 1
+  const next = Math.round((n + by * step) * 100) / 100
+  return next <= 0 ? '' : String(next) + m[2]
 }
 
 const known = 'shopping-list'
 let current = localStorage.getItem(known) || ''
 
 export default async function shopping(page) {
-  await need('shopping_lists', 'shopping_items')
-  const bars = h('div', { class: 'cal-bars' }), area = h('div'), foot = h('div')
-  const input = h('input', { placeholder: t('Add, for example 2 kg potatoes'), 'aria-label': t('Add to the list'), enterkeyhint: 'done', maxlength: '300', list: 'bought-before', autocomplete: 'off' })
-  const before = h('datalist', { id: 'bought-before' })
+  await need('shopping_lists', 'shopping_items', 'labels')
+  const bars = h('div', { class: 'cal-bars' }), area = h('div'), hints = h('div', { class: 'filter' })
+  const input = h('input', { placeholder: t('Add, for example 2 kg potatoes'), 'aria-label': t('Add to the list'), enterkeyhint: 'done', maxlength: '300', autocomplete: 'off', oninput: () => suggest() })
   let shop = false
-  const quick = h('form', { class: 'quick', onsubmit: (e) => {
-    e.preventDefault()
-    const { name, amount } = readItem(input.value)
+  const put = (text) => {
+    const { name, amount } = readItem(text)
     if (!name || !list()) return
     const same = rows('shopping_items').find((i) => i.list === current && i.name.toLowerCase() === name.toLowerCase())
     if (same && same.done) save('shopping_items', same.id, { done: false, amount: amount || same.amount })
     else if (same) toast(t('{name} is on the list already.', { name: same.name }))
     else save('shopping_items', null, { list: current, name, amount, aisle: aisleFor(name) })
     input.value = ''
-    input.focus()
-  } }, input, before, h('button', { type: 'submit', class: 'round', 'aria-label': t('Add') }, icon('plus')))
-  page.body.append(bars, quick, area, foot)
+    suggest()
+  }
+  // What was bought before comes first, then common products.
+  const suggest = () => {
+    const { amount, name } = readItem(input.value), low = name.toLowerCase()
+    if (low.length < 2) return fill(hints)
+    const taken = new Set(rows('shopping_items').filter((i) => i.list === current && !i.done).map((i) => i.name.toLowerCase()))
+    const pool = [...rows('shopping_items').map((i) => i.name), ...Object.values(products[lang.code] || products.en).flatMap((x) => x.split(',').map((p) => p.trim()))]
+    const seen = new Set(), hit = (at) => pool.filter((p) => { const k = p.toLowerCase(); return (at ? k.startsWith(low) : k.includes(low)) && k !== low && !taken.has(k) && !seen.has(k) && seen.add(k) })
+    fill(hints, [...hit(true), ...hit(false)].slice(0, 6).map((p) => h('button', { type: 'button', class: 'pill', onclick: () => { put((amount ? amount + ' ' : '') + p[0].toUpperCase() + p.slice(1)); input.focus() } }, icon('plus'), p[0].toUpperCase() + p.slice(1))))
+  }
+  const quick = h('form', { class: 'quick', onsubmit: (e) => { e.preventDefault(); put(input.value); input.focus() } }, input, h('button', { type: 'submit', class: 'round', 'aria-label': t('Add') }, icon('plus')))
+  page.body.append(bars, quick, hints, area)
   fill(page.actions, h('button', { type: 'button', class: 'today', onclick: () => { shop = !shop; draw() } }, t('In the shop')), h('button', { type: 'button', class: 'round', 'aria-label': t('Lists'), onclick: () => lists(page) }, icon('more')))
   const list = () => {
     if (!byId('shopping_lists', current)) current = (rows('shopping_lists').find((l) => !l.saved) || {}).id || ''
@@ -67,18 +87,19 @@ export default async function shopping(page) {
     page.actions.firstChild.textContent = shop ? t('Finish') : t('In the shop')
     const open = rows('shopping_lists').filter((x) => !x.saved)
     fill(bars, open.length > 1 && h('div', { class: 'filter' }, open.map((x) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(x.id === current), onclick: () => { current = x.id; localStorage.setItem(known, x.id); draw() } }, x.name, h('small', {}, String(rows('shopping_items').filter((i) => i.list === x.id && !i.done).length))))))
-    quick.hidden = !l || shop
+    quick.hidden = hints.hidden = !l || shop
     if (!l) return fill(area, empty('cart', t('No list yet'), t('Make a list, for example for groceries.'), h('button', { type: 'button', class: 'big', onclick: () => editList() }, t('New list'))))
-    const seen = new Set()
-    fill(before, rows('shopping_items').filter((i) => { const k = i.name.toLowerCase(); return !seen.has(k) && seen.add(k) }).slice(0, 200).map((i) => h('option', { value: i.name })))
     const items = rows('shopping_items').filter((i) => i.list === current)
     const left = items.filter((i) => !i.done), done = items.filter((i) => i.done)
-    const total = left.reduce((s, i) => s + (i.price || 0), 0)
-    const inCart = done.reduce((s, i) => s + (i.price || 0), 0)
+    const sum = (x) => x.reduce((s, i) => s + (i.price || 0), 0)
+    const groups = (from) => { const all = aisles(), home = (i) => (all.some(([a]) => a === i.aisle) ? i.aisle : fallback()); return all.map(([k, name]) => { const g = from.filter((i) => home(i) === k).sort((a, b) => !!a.done - !!b.done); return g.length ? h('section', { class: 'part aisle' }, h('h3', { class: 'day-name' }, name), h('div', { class: 'list' }, g.map(itemRow))) : null }) }
     fill(area, !items.length ? empty('cart', t('The list is empty'), t('Write what you need above. Amounts are understood too.')) : [
-      left.length ? aisles().map(([k, name]) => { const g = left.filter((i) => (aisles().some(([a]) => a === i.aisle) ? i.aisle : '') === k); return g.length ? h('section', { class: 'part aisle' }, h('h3', { class: 'day-name' }, name), h('div', { class: 'list' }, g.map(itemRow))) : null }) : h('p', { class: 'calm' }, t('Everything is in the basket.')),
-      total + inCart > 0 && h('p', { class: 'total' }, t('Still to pay about {a}, in the basket {b}', { a: euro(total), b: euro(inCart) })),
-      done.length ? h('section', { class: 'part' }, h('div', { class: 'part-head' }, h('h2', {}, t('In the basket')), h('button', { type: 'button', class: 'link', onclick: clear }, t('Clear {n}', { n: done.length }))), h('div', { class: 'list' }, done.map(itemRow))) : null])
+      shop && h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(items.length), 'aria-valuenow': String(done.length), 'aria-label': t('In the basket') }, h('span', { css: { width: (done.length * 100) / items.length + '%' } }), h('b', {}, t('{a} of {b} in the basket', { a: done.length, b: items.length }))),
+      !shop && h('p', { class: 'calm' }, tn(left.length, '{n} thing to buy', '{n} things to buy')),
+      shop ? groups(items) : groups(left),
+      !left.length && h('p', { class: 'calm' }, t('Everything is in the basket.')),
+      sum(items) > 0 && h('p', { class: 'total' }, t('Still to pay about {a}, in the basket {b}', { a: euro(sum(left)), b: euro(sum(done)) })),
+      done.length ? h('section', { class: 'part' }, h('div', { class: 'part-head' }, h('h2', {}, shop ? '' : t('In the basket')), h('button', { type: 'button', class: 'link', onclick: clear }, t('Clear {n}', { n: done.length }))), !shop && h('div', { class: 'list' }, done.map(itemRow))) : null])
   }
   const clear = async () => {
     if (state.offline) return toast(t('No connection. Try again when you are online.'))
@@ -86,49 +107,80 @@ export default async function shopping(page) {
   }
   const itemRow = (i) => h('div', { class: 'row task buy' + (i.done ? ' done' : '') },
     h('button', { type: 'button', class: 'tick', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': t('In the basket: {name}', i), onclick: () => save('shopping_items', i.id, { done: !i.done }) }, icon('check')),
-    h('button', { type: 'button', class: 'grow', onclick: () => (shop ? save('shopping_items', i.id, { done: !i.done }) : editItem(i)) }, h('b', {}, i.name), i.notes && h('small', {}, i.notes)),
-    i.amount && h('span', { class: 'amount-tag' }, i.amount), i.price > 0 && h('span', { class: 'price' }, euro(i.price)))
-  page.live(['shopping_items', 'shopping_lists'], draw)
+    h('button', { type: 'button', class: 'grow', onclick: () => (shop ? save('shopping_items', i.id, { done: !i.done }) : editItem(i)) }, h('b', {}, i.name), (i.notes || i.price > 0) && h('small', {}, [i.notes, i.price > 0 && euro(i.price)].filter(Boolean).join(', '))),
+    shop || i.done ? i.amount && h('span', { class: 'amount-tag' }, i.amount)
+      : h('span', { class: 'count-up' }, i.amount && h('button', { type: 'button', 'aria-label': t('Less of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, -1) }) }, '−'), i.amount && h('span', {}, i.amount), h('button', { type: 'button', 'aria-label': t('More of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, 1) }) }, '+')))
+  page.live(['shopping_items', 'shopping_lists', 'labels'], draw)
+  page.add = () => input.focus()
 }
 
 function editItem(i) {
   form(t('Edit item'), [
     { name: 'name', label: t('Item'), need: true }, { name: 'amount', label: t('Amount'), half: true }, { name: 'price', type: 'money', label: t('Price'), half: true },
-    { name: 'aisle', type: 'pick', label: t('Aisle'), menu: true, options: aisles() }, { name: 'list', type: 'pick', label: t('List'), menu: true, options: rows('shopping_lists').map((l) => [l.id, l.name]) }, { name: 'notes', label: t('Note') }],
-  i, { save: (v) => save('shopping_items', i.id, v), remove: () => remove('shopping_items', i.id) })
+    { name: 'aisle', type: 'pick', label: t('Category'), menu: true, options: aisles() }, { name: 'list', type: 'pick', label: t('List'), menu: true, options: rows('shopping_lists').map((l) => [l.id, l.name]) }, { name: 'notes', label: t('Note') }],
+  { ...i, aisle: aisles().some(([k]) => k === i.aisle) ? i.aisle : fallback() }, { save: (v) => save('shopping_items', i.id, { ...v, amount: /^0+([.,]0+)?$/.test(v.amount) ? '' : v.amount }), remove: () => remove('shopping_items', i.id) })
 }
 
 function editList(l = {}) {
   form(l.id ? t('Rename the list') : t('New list'), [{ name: 'name', label: t('Name'), need: true, focus: true, placeholder: t('For example Groceries') }], l, {
-    save: async (v) => { const made = await save('shopping_lists', l.id, v); if (!l.id) { current = made.id; localStorage.setItem(known, current); announceLists() } },
+    save: async (v) => { const made = await save('shopping_lists', l.id, v); if (!l.id) { current = made.id; localStorage.setItem(known, current); load('shopping_lists', true) } },
     remove: l.id ? async () => { if (!await ask(t('Delete the list “{name}”?', l), t('Everything on it is deleted too.'), t('Delete'))) return false; await remove('shopping_lists', l.id); await load('shopping_items', true) } : null })
 }
-const announceLists = () => load('shopping_lists', true)
+
+/** Lets someone choose from a list with ticks; done gets the chosen ones. */
+export function pickItems(title, items, label, done, extra) {
+  sheet(title, (body, close) => {
+    const boxes = items.map((i) => ({ i, el: h('input', { type: 'checkbox', checked: i.on !== false }) }))
+    const button = h('button', { type: 'submit', class: 'big' })
+    const count = () => { const n = boxes.filter((b) => b.el.checked).length; button.textContent = n ? label(n) : t('Nothing chosen'); button.disabled = !n }
+    const all = (v) => { boxes.forEach((b) => { b.el.checked = v }); count() }
+    count()
+    body.append(h('form', { onchange: count, onsubmit: async (e) => { e.preventDefault(); button.disabled = true; try { await done(boxes.filter((b) => b.el.checked).map((b) => b.i)); close() } catch (err) { button.disabled = false; fail(err) } } },
+      extra, h('div', { class: 'pick-all' }, h('button', { type: 'button', class: 'link', onclick: () => all(true) }, t('All')), h('button', { type: 'button', class: 'link', onclick: () => all(false) }, t('None'))),
+      h('div', { class: 'list' }, boxes.map(({ i, el }) => h('label', { class: 'row check' }, el, h('span', { class: 'grow' }, h('b', {}, i.label), i.detail && h('small', {}, i.detail))))), h('div', { class: 'buttons sticky' }, button)))
+  })
+}
 
 function lists(page) {
   const l = byId('shopping_lists', current)
   sheet(t('Lists'), (body, close) => {
     const saved = rows('shopping_lists').filter((x) => x.saved)
     const act = (name, label, detail, run) => h('button', { type: 'button', class: 'choice', onclick: async () => { close(); try { await run() } catch (e) { fail(e) } } }, icon(name), h('span', {}, h('b', {}, label), detail && h('small', {}, detail)))
+    const here = rows('shopping_items').filter((i) => i.list === current)
     body.append(h('div', { class: 'choices' },
       act('plus', t('New list'), null, () => editList()),
       l && act('note', t('Rename or delete “{name}”', l), null, () => editList(l)),
-      l && act('save', t('Save this list to reuse'), t('Good for a weekly shop or a holiday.'), () => form(t('Save this list to reuse'), [{ name: 'name', label: t('Name'), need: true, focus: true }], {}, { save: async (v) => { await api('POST', `shopping/${l.id}/copy`, v); await Promise.all([load('shopping_lists', true), load('shopping_items', true)]); toast(t('Saved')) } }))))
+      l && here.length > 0 && act('save', t('Save this list to reuse'), t('Good for a weekly shop or a holiday.'), () => {
+        const name = h('input', { id: 'reuse', maxlength: '100', required: true })
+        pickItems(t('Save this list to reuse'), here.map((i) => ({ id: i.id, label: [i.amount, i.name].filter(Boolean).join(' ') })), (n) => tn(n, 'Save {n} item', 'Save {n} items'), async (chosen) => {
+          if (!name.value.trim()) { name.focus(); throw new Error(t('Give the list a name.')) }
+          await api('POST', `shopping/${l.id}/copy`, { name: name.value.trim(), items: chosen.map((x) => x.id) })
+          await Promise.all([load('shopping_lists', true), load('shopping_items', true)])
+          toast(t('Saved'))
+        }, h('div', { class: 'field' }, h('label', { for: 'reuse' }, t('Name')), name))
+      }),
+      isParent() && act('gear', t('Categories'), t('Add, rename and sort them like your shop'), () => editLabels('shopping', t('Categories')))))
     if (saved.length) body.append(h('h3', { class: 'day-name' }, t('Saved lists')), h('div', { class: 'choices' }, saved.map((s) => h('div', { class: 'choice-pair' },
       act('cart', s.name, tn(rows('shopping_items').filter((i) => i.list === s.id).length, 'Add {n} item', 'Add {n} items'), async () => { if (!l) return; const r = await api('POST', `shopping/${s.id}/copy`, { to: l.id }); await load('shopping_items', true); if (!page.gone) toast(tn(r.added, '{n} item added', '{n} items added')) }),
       h('button', { type: 'button', class: 'round', 'aria-label': t('Edit {name}', s), onclick: () => { close(); current = s.id; editList(s) } }, icon('note'))))))
   })
 }
 
+/** The items of the list where new things go. */
+export function currentItems() {
+  let to = byId('shopping_lists', current)
+  if (!to || to.saved) to = rows('shopping_lists').find((l) => !l.saved)
+  return to ? rows('shopping_items').filter((i) => i.list === to.id) : []
+}
 /** Puts ingredients on the current list. */
-export async function addToList(names) {
-  await need('shopping_lists', 'shopping_items')
+export async function addToList(names, join = true) {
+  await need('shopping_lists', 'shopping_items', 'labels')
   let to = byId('shopping_lists', current)
   if (!to || to.saved) to = rows('shopping_lists').find((l) => !l.saved) || await save('shopping_lists', null, { name: t('Groceries') })
   for (const { name, amount } of names) {
     const same = rows('shopping_items').find((i) => i.list === to.id && !i.done && i.name.toLowerCase() === name.toLowerCase())
-    if (same) await save('shopping_items', same.id, { amount: [same.amount, amount].filter(Boolean).join(' + ') })
-    else await save('shopping_items', null, { list: to.id, name, amount: amount || '', aisle: aisleFor(name) })
+    if (!same) await save('shopping_items', null, { list: to.id, name, amount: amount || '', aisle: aisleFor(name) })
+    else if (join && amount && amount !== same.amount) await save('shopping_items', same.id, { amount: [same.amount, amount].filter(Boolean).join(' + ') })
   }
   toast(t('Added to “{name}”', to))
 }

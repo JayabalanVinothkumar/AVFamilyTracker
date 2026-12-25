@@ -19,6 +19,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -27,18 +28,20 @@ import (
 var webFiles embed.FS
 
 type server struct {
-	db      *sql.DB
-	home    *time.Location
-	baseURL string // https://… as the family types it
-	dataDir string
-	now     func() time.Time
-	version string
-	pages   map[string]page
-	live    hub
-	tries   limiter
-	hashing chan struct{} // password checks use memory, so few run at once
-	push    pusher
-	backups struct {
+	db        *sql.DB
+	place     atomic.Pointer[time.Location] // where the family lives
+	key       []byte                        // for secrets in the database
+	foodFacts string
+	baseURL   string // https://… as the family types it
+	dataDir   string
+	now       func() time.Time
+	version   string
+	pages     map[string]page
+	live      hub
+	tries     limiter
+	hashing   chan struct{} // password checks use memory, so few run at once
+	push      pusher
+	backups   struct {
 		sync.Mutex
 		problem string
 		failed  time.Time
@@ -51,7 +54,9 @@ type page struct {
 	body []byte
 }
 
-func (s *server) today() string { return s.now().In(s.home).Format(dateForm) }
+func (s *server) home() *time.Location { return s.place.Load() }
+
+func (s *server) today() string { return s.now().In(s.home()).Format(dateForm) }
 
 // ---- Errors and replies ----
 
@@ -158,6 +163,7 @@ func (s *server) handler() http.Handler {
 	s.route(mux, "POST /api/password", member, s.handlePassword)
 	s.route(mux, "GET /api/invite/{token}", open, s.handleInviteInfo)
 	s.route(mux, "POST /api/invite/{token}", open, s.handleInviteAccept)
+	s.route(mux, "DELETE /api/people/{id}/login", member, s.handleRemoveLogin)
 	s.route(mux, "POST /api/people/{id}/invite", parents, s.handleInvite)
 
 	s.route(mux, "GET /api/c/{name}", member, s.handleList)
@@ -187,6 +193,22 @@ func (s *server) handler() http.Handler {
 	s.route(mux, "POST /api/notifications/test", member, s.handleNotificationsTest)
 
 	s.route(mux, "PATCH /api/family", parents, s.handleFamily)
+	s.route(mux, "PATCH /api/me", member, s.handleMe)
+	s.route(mux, "POST /api/requests", open, s.handleAskToJoin)
+	s.route(mux, "GET /api/requests", parents, s.handleRequests)
+	s.route(mux, "POST /api/requests/{id}", parents, s.handleAnswerRequest)
+	s.route(mux, "POST /api/forgot", open, s.handleForgot)
+	s.route(mux, "GET /api/news", member, s.handleNews)
+	s.route(mux, "POST /api/news", member, s.handleNewsRead)
+	s.route(mux, "POST /api/tasks/{id}/review", parents, s.handleReview)
+	s.route(mux, "POST /api/points", parents, s.handlePoints)
+	s.route(mux, "POST /api/goals/{id}/reached", parents, s.handleGoalReached)
+	s.route(mux, "POST /api/posts/{id}/seen", member, s.handleSeen)
+	s.route(mux, "POST /api/events/{id}/cost", parents, s.handleCost)
+	s.route(mux, "POST /api/money/{kind}/{id}/event", parents, s.handleMoneyEvent)
+	s.route(mux, "POST /api/recipes/fetch", member, s.handleRecipeFetch)
+	s.route(mux, "GET /api/barcode/{code}", member, s.handleBarcode)
+	s.route(mux, "POST /api/import", parents, s.handleImport)
 	s.route(mux, "GET /api/export", parents, s.handleExport)
 	s.route(mux, "GET /api/backup", parents, s.handleBackupFile)
 	s.route(mux, "GET /api/live", member, s.handleLive)
@@ -207,7 +229,14 @@ func (s *server) handler() http.Handler {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		if r.URL.Path != "/api/live" {
-			r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+			most := int64(8 << 20)
+			switch r.URL.Path {
+			case "/api/import":
+				most = 200 << 20
+			case "/api/calendar/import":
+				most = maxCalendarFile + 1
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, most)
 		}
 		mux.ServeHTTP(w, r)
 	})
@@ -377,8 +406,9 @@ func (s *server) handleClearBought(w http.ResponseWriter, r *http.Request, _ *pe
 // current one, or the current one into a new saved list.
 func (s *server) handleCopyList(w http.ResponseWriter, r *http.Request, me *person) error {
 	var in struct {
-		To   string `json:"to"`
-		Name string `json:"name"` // makes a new saved list when "to" is empty
+		To    string   `json:"to"`
+		Items []string `json:"items"` // only these; empty = all
+		Name  string   `json:"name"`  // makes a new saved list when "to" is empty
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
@@ -409,7 +439,14 @@ func (s *server) handleCopyList(w http.ResponseWriter, r *http.Request, me *pers
 		if err != nil {
 			return err
 		}
+		only := map[string]bool{}
+		for _, i := range in.Items {
+			only[i] = true
+		}
 		for _, i := range all {
+			if len(only) > 0 && !only[str(i["id"])] {
+				continue
+			}
 			if have[strings.ToLower(str(i["name"]))] {
 				continue
 			}
@@ -434,15 +471,21 @@ func (s *server) handlePictureIn(w http.ResponseWriter, r *http.Request, _ *pers
 	if err != nil || len(b) > 3<<20 {
 		return bad("The picture is too large.")
 	}
-	kind := http.DetectContentType(b)
-	if kind != "image/jpeg" && kind != "image/png" && kind != "image/webp" {
-		return bad("Use a JPEG, PNG or WebP picture.")
-	}
-	id := newID()
-	if _, err := s.db.Exec("INSERT INTO pictures(id,type,data,created_at) VALUES(?,?,?,?)", id, kind, b, s.now().UnixMilli()); err != nil {
+	id, err := s.keepPicture(b)
+	if err != nil {
 		return err
 	}
 	return reply(w, map[string]string{"id": id})
+}
+
+func (s *server) keepPicture(b []byte) (string, error) {
+	kind := http.DetectContentType(b)
+	if kind != "image/jpeg" && kind != "image/png" && kind != "image/webp" {
+		return "", bad("Use a JPEG, PNG or WebP picture.")
+	}
+	id := newID()
+	_, err := s.db.Exec("INSERT INTO pictures(id,type,data,created_at) VALUES(?,?,?,?)", id, kind, b, s.now().UnixMilli())
+	return id, err
 }
 
 func (s *server) handlePictureOut(w http.ResponseWriter, r *http.Request, _ *person) error {
@@ -475,26 +518,10 @@ func setSetting(q interface {
 	return err
 }
 
-func (s *server) handleFamily(w http.ResponseWriter, r *http.Request, _ *person) error {
-	var in struct{ Name string }
-	if err := readJSON(r, &in); err != nil {
-		return err
-	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 100 {
-		return bad("Enter a name for the family.")
-	}
-	if err := setSetting(s.db, "family_name", in.Name); err != nil {
-		return err
-	}
-	s.changed("hello")
-	return reply(w, map[string]any{"ok": true})
-}
-
 // handleExport gives the family everything in one readable file, without
 // passwords, sign-ins or keys.
 func (s *server) handleExport(w http.ResponseWriter, _ *http.Request, _ *person) error {
-	out := map[string]any{"app": "VA Family Tracker", "version": appVersion, "exported_at": s.now().In(s.home).Format(time.RFC3339), "family_name": s.setting("family_name")}
+	out := map[string]any{"app": "VA Family Tracker", "version": appVersion, "exported_at": s.now().In(s.home()).Format(time.RFC3339), "family_name": s.setting("family_name"), "settings": s.familySettings()}
 	for name, c := range collections {
 		rows, err := readRows(s.db, c, "")
 		if err != nil {

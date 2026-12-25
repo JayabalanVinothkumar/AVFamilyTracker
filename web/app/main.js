@@ -1,6 +1,6 @@
-import { h, fill, icon, api, app, state, onChange, listen, wakeUp, flush, waitingCount, need, D } from './base.js'
-import { t, tn } from './texts.js'
-import { toast, fail } from './ui.js'
+import { h, fill, icon, api, app, state, onChange, listen, wakeUp, flush, waitingCount, need, D, shows, isParent } from './base.js'
+import { t, tn, useLanguage, deviceLanguage } from './texts.js'
+import { toast, fail, sheet } from './ui.js'
 import { welcome, signIn, invite } from './door.js'
 import home from './home.js'
 import calendar from './calendar.js'
@@ -8,8 +8,9 @@ import tasks from './tasks.js'
 import shopping from './shopping.js'
 import budget from './budget.js'
 import { meals, recipes, pantry } from './food.js'
-import { week, notes, contacts, family } from './around.js'
-import settings from './settings.js'
+import { week, notes, posts, news, contacts, family } from './around.js'
+import pocket from './pocket.js'
+import settings, { guide } from './settings.js'
 
 const pages = {
   home: { title: 'Home', icon: 'home', view: home },
@@ -21,24 +22,44 @@ const pages = {
   recipes: { title: 'Recipes', icon: 'recipe', view: recipes },
   pantry: { title: 'Pantry', icon: 'pantry', view: pantry },
   week: { title: 'Week plan', icon: 'week', view: week },
+  pocket: { title: 'Pocket money', icon: 'coins', view: pocket },
   notes: { title: 'Notes', icon: 'note', view: notes },
+  posts: { title: 'Posts', icon: 'post', view: posts, part: 'notes' },
   contacts: { title: 'Contacts', icon: 'phone', view: contacts },
   family: { title: 'Family', icon: 'people', view: family },
+  news: { title: 'Notifications', icon: 'bell', view: news },
   settings: { title: 'Settings', icon: 'gear', view: settings },
   more: { title: 'More', icon: 'more', view: more },
 }
+// Parts the family can hide. Their pages, blocks and buttons disappear, their data stays.
+const canHide = ['budget', 'pocket', 'meals', 'recipes', 'pantry', 'week', 'notes']
+const partOf = (k) => pages[k].part || (canHide.includes(k) ? k : '')
+const visible = (k) => !partOf(k) || shows(partOf(k))
 const main4 = ['home', 'calendar', 'tasks', 'shopping']
 const solo = app === 'calendar' // the calendar on its own
 const root = document.getElementById('app')
 let stop = null
 
 function more(page) {
-  page.body.append(h('div', { class: 'tiles' }, Object.entries(pages).filter(([k]) => !main4.includes(k) && k !== 'more').map(([k, p]) => h('a', { class: 'tile', href: '#/' + k }, icon(p.icon), t(p.title)))))
+  page.body.append(h('div', { class: 'tiles' }, Object.entries(pages).filter(([k]) => !main4.includes(k) && k !== 'more' && visible(k)).map(([k, p]) => h('a', { class: 'tile', href: '#/' + k }, icon(p.icon), h('span', {}, t(p.title), k === 'news' && badge())))))
+}
+
+const badge = () => h('span', { class: 'badge', 'data-badge': '', hidden: !state.news }, String(state.news || ''))
+function badges() {
+  document.querySelectorAll('[data-badge]').forEach((b) => { b.hidden = !state.news; b.textContent = String(state.news || '') })
+  if (state.news) navigator.setAppBadge?.(state.news).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {})
+}
+
+// The plus on the first page: everything that is added often. "#/tasks/new"
+// opens a page with its form.
+function quickAdd() {
+  const list = [['shopping', 'cart', t('Something to buy')], ['tasks', 'tasks', t('Task')], ['calendar', 'calendar', t('Event')], ['budget', 'wallet', t('Expense')], ['meals', 'meals', t('Meal')], ['recipes', 'recipe', t('Recipe')], ['week', 'week', t('Week plan entry')], ['posts', 'post', t('Post')], ['notes', 'note', t('Note')], ['family', 'people', t('Person')]]
+  sheet(t('What would you like to add?'), (body, close) => body.append(h('div', { class: 'tiles' }, list.filter(([k]) => visible(k) && (isParent() || !['budget', 'family'].includes(k))).map(([k, name, text]) => h('a', { class: 'tile', href: `#/${k}/new`, onclick: close }, icon(name), text)))))
 }
 
 function shell() {
-  const links = solo ? ['calendar', 'settings'] : Object.keys(pages).filter((k) => k !== 'more')
-  const link = (k) => h('a', { href: '#/' + k, 'data-page': k }, icon(pages[k].icon), h('span', {}, t(pages[k].title)))
+  const links = solo ? ['calendar', 'settings'] : Object.keys(pages).filter((k) => k !== 'more' && visible(k))
+  const link = (k) => h('a', { href: '#/' + k, 'data-page': k }, icon(pages[k].icon), h('span', {}, t(pages[k].title)), k === 'news' && badge())
   fill(root,
     h('nav', { class: 'side', 'aria-label': t('Pages') }, h('a', { class: 'brand', href: '#/' }, h('img', { src: solo ? '/icons/calendar-192.png' : '/icons/family-192.png', alt: '' }), h('span', {}, solo ? 'Our Calendar' : 'VA Family Tracker')), links.map(link)),
     h('main', { id: 'main' }),
@@ -47,7 +68,7 @@ function shell() {
 
 async function show() {
   const [, name = '', ...params] = location.hash.replace(/^#/, '').split('/')
-  const key = pages[name] && (!solo || ['calendar', 'settings'].includes(name)) ? name : solo ? 'calendar' : 'home'
+  const key = pages[name] && visible(name) && (!solo || ['calendar', 'settings'].includes(name)) ? name : solo ? 'calendar' : 'home'
   const p = pages[key]
   stop?.()
   const cleanups = []
@@ -59,7 +80,7 @@ async function show() {
   const head = h('header', { class: 'top' }, lead, title, actions)
   const notice = h('div', { class: 'notice', role: 'status', hidden: true })
   const page = {
-    params, body, head, title, actions,
+    params: params[0] === 'new' ? [] : params, isNew: params[0] === 'new', body, head, title, actions,
     get gone() { return gone },
     // Draws now, and again whenever one of the named parts changes.
     live(names, draw) {
@@ -68,7 +89,7 @@ async function show() {
       run()
     },
     cleanup: (fn) => cleanups.push(fn),
-    plus(label, fn) { body.after(h('button', { type: 'button', class: 'plus', 'aria-label': label, onclick: fn }, icon('plus'), h('span', {}, label))) },
+    plus(label, fn) { this.add = fn; body.after(h('button', { type: 'button', class: 'plus', 'aria-label': label, onclick: fn }, icon('plus'), h('span', {}, label))) },
   }
   const signal = () => {
     const n = waitingCount()
@@ -88,6 +109,9 @@ async function show() {
   try {
     await need('people')
     if (!gone) await p.view(page)
+    if (gone) return
+    if (key === 'home') page.plus(t('Add'), quickAdd)
+    if (page.isNew) { history.replaceState(null, '', '#/' + key); page.add?.() }
   } catch (e) {
     if (!gone) { fail(e); fill(body, h('div', { class: 'empty' }, h('h3', {}, e.message), h('button', { type: 'button', class: 'big', onclick: show }, t('Try again')))) }
   }
@@ -107,6 +131,7 @@ async function hello() {
 
 let quiet = false
 async function start() {
+  await useLanguage(localStorage.getItem('language') || deviceLanguage())
   try { state.hello = await hello() } catch (e) {
     fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('h1', {}, t('No connection')), h('p', {}, e.message), h('button', { type: 'button', class: 'big', onclick: start }, t('Try again')))))
     return
@@ -114,11 +139,26 @@ async function start() {
   if (location.pathname.startsWith('/invite/')) return invite(root, location.hash.slice(1))
   if (!state.hello.me) return state.hello.empty ? welcome(root) : signIn(root)
   D.zone = state.hello.zone
+  state.news = state.hello.news || 0
+  // A person's own language goes with them to every device.
+  if (state.hello.prefs?.language) { localStorage.setItem('language', state.hello.prefs.language); await useLanguage(state.hello.prefs.language) }
+  if (app === 'family' && isParent() && !state.hello.family.started && !localStorage.getItem('guide-later')) await guide(root)
   shell()
+  badges()
   addEventListener('hashchange', show)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp() })
   addEventListener('online', flush)
-  onChange(async (n) => { if (n === 'hello') try { state.hello = await hello() } catch {} })
+  onChange(async (n) => {
+    if (n === 'badge') badges()
+    if (n !== 'hello' && n !== 'news' && n !== 'all') return
+    const before = JSON.stringify([state.hello.family, state.hello.zone])
+    try { state.hello = await hello() } catch { return }
+    if (!state.hello.me) return location.reload()
+    D.zone = state.hello.zone
+    state.news = state.hello.news || 0
+    if (JSON.stringify([state.hello.family, state.hello.zone]) !== before) { shell(); show() }
+    badges()
+  })
   await show()
   listen()
   // A new day begins while the app is open.

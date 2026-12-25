@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
+	"sort"
 	"time"
 )
 
@@ -18,7 +18,7 @@ func checkMoney(_ *server, tx *sql.Tx, _, row map[string]any, _ *person) error {
 	}
 	if row["type"] == "move" {
 		row["category"] = ""
-		if row["to_account"] == "" || row["to_account"] == row["account"] {
+		if row["account"] == "" || row["to_account"] == "" || row["to_account"] == row["account"] {
 			return bad("Choose two different accounts.")
 		}
 		return nil
@@ -51,13 +51,35 @@ func checkRegular(s *server, tx *sql.Tx, old, row map[string]any, me *person) er
 	return checkMoney(s, tx, old, row, me)
 }
 
+// removeAccount deletes the account with its transfers. Income and expenses
+// stay in the budget, without an account.
 func removeAccount(_ *server, tx *sql.Tx, row map[string]any, _ *person) error {
+	for _, q := range []string{
+		"DELETE FROM transactions WHERE type='move' AND (account=?1 OR to_account=?1)",
+		"DELETE FROM regular_payments WHERE type='move' AND (account=?1 OR to_account=?1)",
+		"UPDATE transactions SET account='' WHERE account=?1",
+		"UPDATE regular_payments SET account='' WHERE account=?1",
+	} {
+		if _, err := tx.Exec(q, row["id"]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkAccount(s *server, tx *sql.Tx, old, row map[string]any, _ *person) error {
+	if row["opened"] == "" {
+		row["opened"] = s.today()
+	}
+	if old != nil {
+		return nil
+	}
 	var n int
-	if err := tx.QueryRow("SELECT (SELECT count(*) FROM transactions WHERE account=?1 OR to_account=?1)+(SELECT count(*) FROM regular_payments WHERE account=?1 OR to_account=?1)", row["id"]).Scan(&n); err != nil {
+	if err := tx.QueryRow("SELECT count(*) FROM accounts").Scan(&n); err != nil {
 		return err
 	}
-	if n > 0 {
-		return bad("This account has bookings. Close it instead, so that the history stays right.")
+	if n >= 20 {
+		return bad("Twenty accounts are the most.")
 	}
 	return nil
 }
@@ -92,7 +114,7 @@ func (s *server) bookRegular() error {
 				if err := tx.QueryRow("SELECT count(*) FROM transactions WHERE regular=? AND regular_date=?", p["id"], next).Scan(&had); err != nil {
 					return err
 				}
-				if had == 0 {
+				if had == 0 && !skipped(tx, p, next) {
 					row, err := s.save(tx, collections["transactions"], "", b, nil)
 					if err != nil {
 						return err
@@ -128,13 +150,35 @@ func (s *server) bookRegular() error {
 	return nil
 }
 
+// skipped tells whether a date was taken out of the event behind a payment.
+func skipped(tx querier, p map[string]any, day string) bool {
+	if p["event"] == "" {
+		return false
+	}
+	e, err := getRow(tx, collections["events"], str(p["event"]))
+	if err != nil {
+		return false
+	}
+	for _, k := range strs(e["skip"]) {
+		if k == day {
+			return true
+		}
+	}
+	return false
+}
+
 func regularChanged(s *server, _, _ map[string]any, _ *person) {
 	if err := s.bookRegular(); err != nil {
 		log.Printf("regular payments: %v", err)
 	}
 }
 
-func euros(cents int64) string {
+var signs = map[string]string{"EUR": "€", "USD": "$", "GBP": "£", "CHF": "CHF ", "CAD": "CA$", "AUD": "A$", "JPY": "¥", "CNY": "CN¥", "INR": "₹", "BRL": "R$", "RUB": "₽", "ARS": "ARS "}
+
+// money writes an amount in the family's currency. Yen are kept like all
+// others in hundredths, but shown whole.
+func (s *server) money(cents int64) string {
+	currency := s.familySettings().Currency
 	sign := ""
 	if cents < 0 {
 		sign, cents = "-", -cents
@@ -143,7 +187,10 @@ func euros(cents int64) string {
 	for i := len(whole) - 3; i > 0; i -= 3 {
 		whole = whole[:i] + "," + whole[i:]
 	}
-	return fmt.Sprintf("%s€%s.%02d", sign, whole, cents%100)
+	if currency == "JPY" {
+		return sign + signs[currency] + whole
+	}
+	return fmt.Sprintf("%s%s%s.%02d", sign, signs[currency], whole, cents%100)
 }
 
 // moneyChanged warns the parents once a month per category and step, at 80 %
@@ -165,9 +212,9 @@ func moneyChanged(s *server, _, row map[string]any, _ *person) {
 	}
 	switch {
 	case spent > limit:
-		s.notifyOnce("limit/over/"+cat+"/"+month, note{Title: name + ": over the limit", Body: fmt.Sprintf("%s spent of %s this month.", euros(spent), euros(limit)), Open: "/#/budget"}, "money", s.parents())
+		s.notifyOnce("limit/over/"+cat+"/"+month, note{Title: name + ": over the limit", Body: fmt.Sprintf("%s spent of %s this month.", s.money(spent), s.money(limit)), Open: "/#/budget"}, "money", s.parents())
 	case spent*100 >= limit*80:
-		s.notifyOnce("limit/near/"+cat+"/"+month, note{Title: name + ": close to the limit", Body: fmt.Sprintf("%s spent of %s this month.", euros(spent), euros(limit)), Open: "/#/budget"}, "money", s.parents())
+		s.notifyOnce("limit/near/"+cat+"/"+month, note{Title: name + ": close to the limit", Body: fmt.Sprintf("%s spent of %s this month.", s.money(spent), s.money(limit)), Open: "/#/budget"}, "money", s.parents())
 	}
 }
 
@@ -222,22 +269,116 @@ func (s *server) handleMoney(w http.ResponseWriter, r *http.Request, _ *person) 
 		}
 		byCategory[c] = sum
 	}
-	// Balances count everything booked up to today, whichever month is shown.
-	balances := map[string]int64{}
-	rows3, err := s.db.Query(strings.ReplaceAll(`SELECT a.id, a.opening
-		+ coalesce((SELECT sum(CASE type WHEN 'in' THEN amount ELSE -amount END) FROM transactions WHERE account=a.id AND date<=DAY),0)
-		+ coalesce((SELECT sum(amount) FROM transactions WHERE to_account=a.id AND type='move' AND date<=DAY),0) FROM accounts a`, "DAY", "?1"), s.today())
+	today, last := s.today(), first.AddDate(0, 1, -1).Format(dateForm)
+	from := months[11].Month + "-01"
+	at := last // a past or future month shows its last day, this one shows today
+	if from <= today && today <= last {
+		at = today
+	}
+	day := at
+	if day > today {
+		day = today // the rest is a forecast
+	}
+	balances, err := s.balances(day)
 	if err != nil {
 		return err
 	}
-	defer rows3.Close()
-	for rows3.Next() {
-		var id string
-		var sum int64
-		if err := rows3.Scan(&id, &sum); err != nil {
+	opening, err := s.balances(first.AddDate(0, 0, -1).Format(dateForm))
+	if err != nil {
+		return err
+	}
+	planned, toCome, err := s.planned(day, last)
+	if err != nil {
+		return err
+	}
+	total := sumOf(balances)
+	inMonth := planned[:0:0]
+	for _, p := range planned {
+		if str(p["date"]) >= from {
+			inMonth = append(inMonth, p)
+		}
+	}
+	start := sumOf(opening)
+	if from > today { // a month that has not begun starts with its own forecast
+		_, before, err := s.planned(today, first.AddDate(0, 0, -1).Format(dateForm))
+		if err != nil {
 			return err
 		}
-		balances[id] = sum
+		start = total + before
 	}
-	return reply(w, map[string]any{"months": months, "categories": byCategory, "balances": balances})
+	return reply(w, map[string]any{"months": months, "categories": byCategory, "balances": balances, "day": day, "total": total, "opening": start, "forecast": total + toCome, "planned": inMonth})
+}
+
+func sumOf(m map[string]int64) (n int64) {
+	for _, v := range m {
+		n += v
+	}
+	return n
+}
+
+// balances gives what each account holds at the end of a day. An account
+// starts with the amount it had on its first day here; only later bookings
+// change it. The empty name collects what was booked without an account.
+func (s *server) balances(day string) (map[string]int64, error) {
+	out := map[string]int64{}
+	rows, err := s.db.Query(`SELECT a.id, a.opening
+		+ coalesce((SELECT sum(CASE type WHEN 'in' THEN amount ELSE -amount END) FROM transactions WHERE account=a.id AND date<=?1 AND date>=a.opened),0)
+		+ coalesce((SELECT sum(amount) FROM transactions WHERE to_account=a.id AND type='move' AND date<=?1 AND date>=a.opened),0) FROM accounts a
+		UNION ALL SELECT '', coalesce(sum(CASE type WHEN 'in' THEN amount ELSE -amount END),0) FROM transactions WHERE account='' AND date<=?1`, day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var sum int64
+		if err := rows.Scan(&id, &sum); err != nil {
+			return nil, err
+		}
+		if id != "" || sum != 0 {
+			out[id] = sum
+		}
+	}
+	return out, rows.Err()
+}
+
+// planned lists what is still to come after a day: bookings with a later date
+// and the dates of regular payments. The number is what they change in all.
+func (s *server) planned(after, until string) ([]map[string]any, int64, error) {
+	list, err := readRows(s.db, collections["transactions"], "WHERE date>? AND date<=?", after, until)
+	if err != nil {
+		return nil, 0, err
+	}
+	regular, err := readRows(s.db, collections["regular_payments"], "WHERE paused=0 AND next_date<=?", until)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, p := range regular {
+		next := str(p["next_date"])
+		for i := 0; next <= until && (p["until"] == "" || next <= str(p["until"])) && i < 1000; i++ {
+			if next > after && !skipped(s.db, p, next) {
+				x := map[string]any{"date": next, "regular": p["id"]}
+				for _, k := range []string{"type", "amount", "account", "to_account", "category", "title", "person"} {
+					x[k] = p[k]
+				}
+				list = append(list, x)
+			}
+			d, err := advance(mustDay(next), str(p["repeat"]), int(num(p["every"])), int(num(p["anchor_day"])))
+			if err != nil {
+				return nil, 0, err
+			}
+			next = d.Format(dateForm)
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool { return str(list[i]["date"]) < str(list[j]["date"]) })
+	var sum int64
+	for _, x := range list {
+		switch x["type"] {
+		case "in":
+			sum += num(x["amount"])
+		case "out":
+			sum -= num(x["amount"])
+		}
+	}
+	return list, sum, nil
 }

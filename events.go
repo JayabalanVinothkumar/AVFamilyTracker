@@ -102,6 +102,7 @@ type calItem struct {
 	People   []string `json:"people"`
 	Color    string   `json:"color,omitempty"`
 	Calendar string   `json:"calendar,omitempty"`
+	Extra    string   `json:"extra,omitempty"` // what the family adds to an outside event is kept under this
 	Repeats  bool     `json:"repeats"`
 	Age      int      `json:"age,omitempty"`
 }
@@ -122,6 +123,7 @@ type storedEvent struct {
 	people                         []string
 	reminders                      []int
 	updated                        int64
+	calendar, extra                string // only for outside events
 }
 
 func jsonList[T any](s string) []T {
@@ -188,8 +190,8 @@ func (s *server) calendarItems(from, to time.Time) ([]calItem, error) {
 		return nil, err
 	}
 	for _, e := range events {
-		for _, o := range e.between(from, to, s.home) {
-			it := o.item(s.home, e.allDay)
+		for _, o := range e.between(from, to, s.home()) {
+			it := o.item(s.home(), e.allDay)
 			it.ID, it.Kind, it.Title, it.Place, it.Notes, it.Color, it.Repeats = e.id, "event", e.title, e.place, e.notes, e.color, e.rule != ""
 			if e.people != nil {
 				it.People = e.people
@@ -204,7 +206,7 @@ func (s *server) calendarItems(from, to time.Time) ([]calItem, error) {
 	for _, b := range births {
 		for y := from.Year(); y <= to.Year(); y++ {
 			d := b.inYear(y)
-			day := time.Date(y, d.Month(), d.Day(), 0, 0, 0, 0, s.home)
+			day := time.Date(y, d.Month(), d.Day(), 0, 0, 0, 0, s.home())
 			if y < b.born.Year() || !day.Before(to) || !day.AddDate(0, 0, 1).After(from) {
 				continue
 			}
@@ -212,22 +214,17 @@ func (s *server) calendarItems(from, to time.Time) ([]calItem, error) {
 			items = append(items, calItem{ID: b.id, Kind: "birthday", Key: k, Title: b.name, AllDay: true, Start: k, End: k, People: []string{b.id}, Age: y - b.born.Year()})
 		}
 	}
-	rows, err := s.db.Query(`SELECT o.id,o.title,o.place,o.notes,o.starts,o.ends,o.all_day,o.zone,o.rule,o.skip,c.name,c.color FROM outside_events o JOIN outside_calendars c ON c.id=o.calendar WHERE c.hidden=0`)
+	outside, err := s.outsideEvents(false)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var p plan
-		var it calItem
-		var skip string
-		if err := rows.Scan(&it.ID, &it.Title, &it.Place, &it.Notes, &p.start, &p.end, &p.allDay, &p.zone, &p.rule, &skip, &it.Calendar, &it.Color); err != nil {
-			return nil, err
-		}
-		p.skip = jsonList[string](skip)
-		for _, o := range p.between(from, to, s.home) {
-			x := o.item(s.home, p.allDay)
-			x.ID, x.Title, x.Place, x.Notes, x.Calendar, x.Color, x.Kind, x.Repeats = it.ID, it.Title, it.Place, it.Notes, it.Calendar, it.Color, "outside", p.rule != ""
+	for _, e := range outside {
+		for _, o := range e.between(from, to, s.home()) {
+			x := o.item(s.home(), e.allDay)
+			x.ID, x.Kind, x.Title, x.Place, x.Notes, x.Color, x.Calendar, x.Extra, x.Repeats = e.id, "outside", e.title, e.place, e.notes, e.color, e.calendar, e.extra, e.rule != ""
+			if e.people != nil {
+				x.People = e.people
+			}
 			items = append(items, x)
 		}
 	}
@@ -244,12 +241,12 @@ func (s *server) calendarItems(from, to time.Time) ([]calItem, error) {
 		}
 		return a.Title < b.Title
 	})
-	return items, rows.Err()
+	return items, nil
 }
 
 func (s *server) handleCalendar(w http.ResponseWriter, r *http.Request, _ *person) error {
-	from, err1 := time.ParseInLocation(dateForm, r.URL.Query().Get("from"), s.home)
-	to, err2 := time.ParseInLocation(dateForm, r.URL.Query().Get("to"), s.home)
+	from, err1 := time.ParseInLocation(dateForm, r.URL.Query().Get("from"), s.home())
+	to, err2 := time.ParseInLocation(dateForm, r.URL.Query().Get("to"), s.home())
 	if err1 != nil || err2 != nil || to.Before(from) || to.Sub(from) > 800*24*time.Hour {
 		return bad("Choose a period of up to two years.")
 	}
@@ -281,13 +278,13 @@ func (s *server) handleChangeOne(w http.ResponseWriter, r *http.Request, me *per
 			return bad("This event does not repeat.")
 		}
 		p := planOf(old)
-		day, err := time.ParseInLocation(dateForm, key, s.home)
+		day, err := time.ParseInLocation(dateForm, key, s.home())
 		if err != nil {
 			return bad("That date is not part of the event.")
 		}
 		found := false
 		// Two days either side, because the event may live in another time zone.
-		for _, o := range p.between(day.AddDate(0, 0, -2), day.AddDate(0, 0, 3), s.home) {
+		for _, o := range p.between(day.AddDate(0, 0, -2), day.AddDate(0, 0, 3), s.home()) {
 			found = found || o.key == key
 		}
 		if !found {

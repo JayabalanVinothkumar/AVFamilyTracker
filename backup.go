@@ -121,7 +121,7 @@ func (s *server) nightly() []string {
 // backupIfDue runs the backup of the night after 03:15, or as soon as the
 // server is back if it was off at that time.
 func (s *server) backupIfDue() {
-	now := s.now().In(s.home)
+	now := s.now().In(s.home())
 	if now.Format("15:04") < "03:15" {
 		now = now.AddDate(0, 0, -1)
 	}

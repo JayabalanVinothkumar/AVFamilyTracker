@@ -1,5 +1,5 @@
 // Small helpers: elements, icons, dates, money, the server, live updates.
-import { t } from './texts.js'
+import { t, lang } from './texts.js'
 
 export const app = document.documentElement.dataset.app // "family" or "calendar"
 
@@ -42,6 +42,7 @@ const paths = {
   calendar: 'M4 7.5A2.5 2.5 0 0 1 6.500 5h11A2.500 2.500 0 0 1 20 7.500v10a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 17.500ZM4 10.500h16M8.500 3v4M15.500 3v4',
   tasks: 'M4 6.500 5.500 8 8 5M4 12.500 5.500 14 8 11M4 18.500 5.500 20 8 17M11.500 6.500H20M11.500 12.500H20M11.500 18.500H20',
   cart: 'M3 4h2.200l2.300 11h10l2-8H6.300M9 19.500h.01M16.500 19.500h.01',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01', needle: 'M9 4h6M10 4v6l-3 3.500h10L14 10V4M12 13.500V20',
   more: 'M5 5h5v5H5ZM14 5h5v5h-5ZM5 14h5v5H5ZM14 14h5v5h-5Z',
   plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6 6 18', left: 'M14.500 5.500 8 12l6.500 6.500', right: 'M9.500 5.500 16 12l-6.500 6.500',
   check: 'M5 12.500 10 17.500 19.500 7', trash: 'M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13M10 11v5M14 11v5',
@@ -55,12 +56,15 @@ const paths = {
   people: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M16 11.500a3 3 0 0 0 0-6M17.500 14.800c2.200.6 3.500 2.500 3.500 5.200',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400ZM9 14.800a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400Z',
   repeat: 'M5 11a6.500 6.500 0 0 1 11.500-3.500L19 10M19 5v5h-5M19 13a6.500 6.500 0 0 1-11.500 3.500L5 14M5 19v-5h5',
+  coins: 'M9 12.5c3.300 0 6-1.300 6-3s-2.700-3-6-3-6 1.300-6 3 2.700 3 6 3ZM3 9.500V15c0 1.700 2.700 3 6 3s6-1.300 6-3V9.500M15 11.500c3.300 0 6 1.200 6 3v3c0 1.700-2.700 3-6 3-1.800 0-3.400-.400-4.500-1', post: 'M4 5h16v11H11l-5 4v-4H4ZM8 9h8M8 12.300h5',
+  search: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.300 15.300 20.500 20.500', barcode: 'M4 5v14M7.500 5v14M10 5v14M14 5v14M16.500 5v14M20 5v14', filter: 'M4 6h16M7 12h10M10 18h4', print: 'M7 9V4h10v5M7 16H4V9h16v7h-3M7 13.500h10V20H7Z', up: 'M5.500 14.500 12 8l6.500 6.500', down: 'M5.500 9.500 12 16l6.500-6.500',
+  eye: 'M2.500 12C5 7.500 8.300 5.500 12 5.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500S5 16.500 2.500 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', screen: 'M3 5h18v11.500H3ZM8.500 20h7M12 16.500V20', wand: 'M5 19 15.500 8.500M13.500 6.500l4 4M18.500 3v4M16.500 5h4M7 4.500v3M5.500 6h3M19 14v3M17.500 15.500h3',
   bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15ZM10 20.500h4', pin: 'M12 21s6.500-6 6.500-11a6.500 6.500 0 0 0-13 0c0 5 6.500 11 6.500 11ZM12 12.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400Z',
   star: 'm12 4 2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8Z', camera: 'M4 8h3.500L9 5.500h6L16.500 8H20v11H4ZM12 16.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400Z',
   save: 'M12 4v11M7.500 11 12 15.500 16.500 11M5 19.500h14', share: 'M12 15V4M7.500 8 12 3.500 16.500 8M6 12H5v8.500h14V12h-1', cake: 'M5 20v-7.500h14V20M3.500 20h17M5 16c2 1.500 3.500 0 4.700 0s2.500 1.500 4.600 0S17.500 17.500 19 16M12 12.500V9M12 6.500V6',
   link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700L12 17', clock: 'M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM12 7.500V12l3 2',
 }
-export const icon = (name, cls) => svg('svg', { viewBox: '0 0 24 24', class: 'icon ' + (cls || ''), 'aria-hidden': 'true' }, svg('path', { d: paths[name] || paths.note }))
+export const icon = (name, cls) => svg('svg', { viewBox: '0 0 24 24', class: `icon i-${name} ${cls || ''}`, 'aria-hidden': 'true' }, svg('path', { d: paths[name] || paths.note }))
 
 // ---- Dates: always "2026-12-25" and "2026-12-25T18:00", as on the clock at home ----
 
@@ -77,8 +81,16 @@ export const D = {
   months(s, n) { const d = D.of(s.slice(0, 7) + '-01'); d.setMonth(d.getMonth() + n); return D.str(d) },
   weekday: (s) => (D.of(s.slice(0, 10)).getDay() + 6) % 7, // Monday = 0
   monday: (s) => D.add(s, -D.weekday(s)),
+  // The first day of the week is a choice of each person: 0 = Monday, 6 = Sunday.
+  first() {
+    const own = state.hello?.prefs?.week_start
+    if (own >= 0 && own <= 6 && own !== null) return own
+    if (/^Europe\/(?!Lisbon)/.test(D.zone)) return 0
+    try { const l = new Intl.Locale(navigator.language.includes('-') ? navigator.language : lang.locale); return ((l.getWeekInfo?.() || l.weekInfo).firstDay + 6) % 7 } catch { return 0 }
+  },
+  week: (s) => D.add(s, -((D.weekday(s) - D.first() + 7) % 7)),
   days: (a, b) => Math.round((D.of(b.slice(0, 10)) - D.of(a.slice(0, 10))) / 864e5),
-  fmt: (s, o) => D.of(s).toLocaleDateString('en-GB', o),
+  fmt: (s, o) => D.of(s).toLocaleDateString(lang.locale, o),
   short: (s) => D.fmt(s, { day: 'numeric', month: 'short', ...(s.slice(0, 4) !== D.today().slice(0, 4) && { year: 'numeric' }) }),
   long: (s) => D.fmt(s, { weekday: 'long', day: 'numeric', month: 'long' }),
   month: (s) => D.fmt(s.slice(0, 7) + '-01', { month: 'long', year: 'numeric' }),
@@ -91,20 +103,29 @@ export const D = {
     return D.short(s)
   },
   minutes: (s) => +s.slice(-5, -3) * 60 + +s.slice(-2),
+  ago(ms) {
+    const min = Math.round((Date.now() - ms) / 6e4)
+    if (min < 1) return t('just now')
+    const f = new Intl.RelativeTimeFormat(lang.locale, { numeric: 'auto' })
+    return min < 60 ? f.format(-min, 'minute') : min < 1440 ? f.format(-Math.round(min / 60), 'hour') : f.format(-Math.round(min / 1440), 'day')
+  },
+  age: (born) => { const n = D.today(); return +n.slice(0, 4) - +born.slice(0, 4) - (n.slice(5) < born.slice(5) ? 1 : 0) },
   shift(stamp, min) { const d = new Date(stamp + 'Z'); d.setUTCMinutes(d.getUTCMinutes() + min); return d.toISOString().slice(0, 16) },
 }
 export const weekdays = () => [0, 1, 2, 3, 4, 5, 6].map((i) => D.fmt(D.add('2026-12-21', i), { weekday: 'long' }))
 
 // ---- Money: whole cents ----
 
-const euroForm = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
-const euroRound = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
-export const euro = (c) => euroForm.format(c / 100)
-export const euroShort = (c) => euroRound.format(Math.round(c / 100))
+const forms = {}
+export const currency = () => state.hello?.family?.currency || 'EUR'
+const moneyForm = (round) => (forms[lang.locale + currency() + round] ||= new Intl.NumberFormat(lang.locale, { style: 'currency', currency: currency(), ...(round && { maximumFractionDigits: 0 }) }))
+export const euro = (c) => moneyForm(false).format(c / 100)
+export const euroShort = (c) => moneyForm(true).format(Math.round(c / 100))
+export const currencySign = () => moneyForm(true).formatToParts(0).find((p) => p.type === 'currency').value
 export const euroPlain = (c) => (c ? `${c < 0 ? '-' : ''}${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}` : '')
 // Understands 12, 12.5, 12,50, 1.234,56 and 1,234.56. Returns null if unclear.
 export function cents(text) {
-  let s = String(text).replace(/[\s€]/g, '')
+  let s = String(text).replace(/[^\d.,-]/g, '')
   if (!s) return 0
   const neg = s.startsWith('-')
   if (neg) s = s.slice(1)
@@ -118,7 +139,7 @@ export function cents(text) {
 
 export class ServerError extends Error { constructor(code, text) { super(text); this.code = code } }
 
-export const state = { offline: false, hello: null }
+export const state = { offline: false, hello: null, news: 0 }
 const watchers = new Set()
 export const onChange = (fn) => { watchers.add(fn); return () => watchers.delete(fn) }
 export const announce = (name) => { for (const w of [...watchers]) w(name) }
@@ -182,7 +203,7 @@ function apply(name, job) {
   const i = list.findIndex((r) => r.id === job.id)
   if (job.method === 'DELETE') { if (i >= 0) list.splice(i, 1) }
   else if (i >= 0) list[i] = { ...list[i], ...job.body }
-  else if (job.method === 'POST') list.push({ people: [], done: false, amount: '', aisle: '', notes: '', due: '', created_at: Date.now(), ...job.body })
+  else if (job.method === 'POST') list.push({ people: [], done: false, amount: '', aisle: '', notes: '', due: '', opens: '', points: 0, category: '', repeat: 'none', created_at: Date.now(), ...job.body })
 }
 function replay(name) { for (const j of waiting) if (j.name === name) apply(name, j) }
 
@@ -291,7 +312,11 @@ export async function forget() {
   await caches?.delete('data')
 }
 
-// ---- People ----
+// ---- The family ----
+
+export const shows = (part) => !(state.hello?.family?.hidden || []).includes(part)
+export const labels = (part) => rows('labels').filter((l) => l.part === part).sort((a, b) => a.sort - b.sort || a.created_at - b.created_at)
+export const keep = (name, value) => { if (value === undefined) try { return JSON.parse(localStorage.getItem(name)) } catch { return null } localStorage.setItem(name, JSON.stringify(value)) }
 
 export const me = () => state.hello.me
 export const isParent = () => me().role === 'parent'

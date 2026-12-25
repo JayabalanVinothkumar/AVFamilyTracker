@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -161,8 +162,8 @@ func (s *server) readCalendar(text string) ([]fileEvent, int, error) {
 			} else {
 				out = append(out, e)
 			}
-			if len(out) > 20000 {
-				return nil, 0, bad("That calendar has too many events.")
+			if len(out) > 5000 {
+				return nil, 0, bad("That calendar has more than 5,000 events.")
 			}
 		case depth > 0 && l.name == "BEGIN":
 			alarm++
@@ -269,8 +270,8 @@ func (s *server) readEvent(lines []icsLine) (fileEvent, error) {
 		to, _ = time.Parse(form, v)
 		if !e.allDay && end.zone() != start.zone() {
 			// Starts and ends in different zones, like a flight.
-			a := e.location(s.home)
-			b := plan{zone: end.zone()}.location(s.home)
+			a := e.location(s.home())
+			b := plan{zone: end.zone()}.location(s.home())
 			real := time.Date(to.Year(), to.Month(), to.Day(), to.Hour(), to.Minute(), 0, 0, b).In(a)
 			to, _ = time.Parse(form, real.Format(form))
 		}
@@ -293,8 +294,8 @@ func (s *server) readEvent(lines []icsLine) (fileEvent, error) {
 			return v[:10]
 		}
 		t, _ := time.Parse(stampForm, v)
-		l2 := plan{zone: l.zone()}.location(s.home)
-		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, l2).In(e.location(s.home)).Format(dateForm)
+		l2 := plan{zone: l.zone()}.location(s.home())
+		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, l2).In(e.location(s.home())).Format(dateForm)
 	}
 	for _, l := range skips {
 		if d := inZone(l); d != "" {
@@ -322,7 +323,7 @@ func (s *server) readEvent(lines []icsLine) (fileEvent, error) {
 			}
 			t, _ := time.Parse(stampForm, v)
 			if untilZulu {
-				t, _ = time.Parse(stampForm, t.In(e.location(s.home)).Format(stampForm))
+				t, _ = time.Parse(stampForm, t.In(e.location(s.home())).Format(stampForm))
 			}
 			if !e.allDay && t.Format("15:04") < from.Format("15:04") {
 				t = t.AddDate(0, 0, -1)
@@ -333,7 +334,124 @@ func (s *server) readEvent(lines []icsLine) (fileEvent, error) {
 	return e, nil
 }
 
+// fileKey names an event of a file, also after it changed there.
+func fileKey(e fileEvent) string {
+	if e.uid == "" {
+		return ""
+	}
+	return digest(e.uid + "/" + e.recurID)[:40]
+}
+
 // ---- Outside calendars ----
+
+const maxCalendarFile = 10 << 20
+
+func checkOutside(_ *server, tx *sql.Tx, old, _ map[string]any, _ *person) error {
+	if old != nil {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM outside_calendars").Scan(&n); err != nil {
+		return err
+	}
+	if n >= 10 {
+		return bad("Ten calendars are the most. Stop following one first.")
+	}
+	return nil
+}
+
+func checkExtra(_ *server, _ *sql.Tx, _, row map[string]any, _ *person) error {
+	if len(strs(row["people"])) > 50 || len(row["reminders"].([]any)) > 5 {
+		return bad("Five reminders are the most.")
+	}
+	return nil
+}
+
+// named finds the people whose name, first name or nickname stands in a text.
+func named(people []map[string]any, text string) []string {
+	words := " " + strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ") + " "
+	var out []string
+	for _, p := range people {
+		full := strings.ToLower(str(p["name"]))
+		first, _, _ := strings.Cut(full, " ")
+		names := []string{full, first}
+		for _, n := range strs(p["nicknames"]) {
+			names = append(names, strings.ToLower(n))
+		}
+		for _, n := range names {
+			n = strings.Join(strings.FieldsFunc(n, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+			if n != "" && (strings.Contains(words, " "+n+" ") || strings.Contains(words, " "+n+"s ")) {
+				out = append(out, str(p["id"]))
+				break
+			}
+		}
+	}
+	return out
+}
+
+// outsideEvents gives the events of the followed calendars, with what the
+// family added to them. The same event in two calendars counts once.
+func (s *server) outsideEvents(withReminders bool) ([]storedEvent, error) {
+	extras := map[string]map[string]any{}
+	l, err := readRows(s.db, collections["outside_extras"], "")
+	if err != nil {
+		return nil, err
+	}
+	reminded := false
+	for _, x := range l {
+		extras[str(x["key"])] = x
+		reminded = reminded || len(x["reminders"].([]any)) > 0
+	}
+	if withReminders && !reminded {
+		return nil, nil
+	}
+	people, err := readRows(s.db, collections["people"], "")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT o.id,o.title,o.place,o.notes,o.starts,o.ends,o.all_day,o.zone,o.rule,o.skip,o.uid,c.name,c.color,c.people,c.by_name FROM outside_events o JOIN outside_calendars c ON c.id=o.calendar WHERE c.hidden=0 ORDER BY c.created_at,o.rowid`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	var out []storedEvent
+	for rows.Next() {
+		var e storedEvent
+		var skip, uid, who string
+		var byName bool
+		if err := rows.Scan(&e.id, &e.title, &e.place, &e.notes, &e.start, &e.end, &e.allDay, &e.zone, &e.rule, &skip, &uid, &e.calendar, &e.color, &who, &byName); err != nil {
+			return nil, err
+		}
+		if uid != "" && seen[uid] {
+			continue
+		}
+		seen[uid], e.extra = true, uid
+		e.skip, e.people = jsonList[string](skip), jsonList[string](who)
+		if byName {
+			if found := named(people, e.title); len(found) > 0 {
+				e.people, e.color = found, "" // in the colours of these people
+			}
+		}
+		if x := extras[uid]; x != nil && uid != "" {
+			if p := strs(x["people"]); len(p) > 0 {
+				e.people, e.color = p, ""
+			}
+			for _, m := range x["reminders"].([]any) {
+				n, _ := wholeNumber(m)
+				e.reminders = append(e.reminders, int(n))
+			}
+			if t := str(x["notes"]); t != "" {
+				e.notes = strings.TrimSpace(t + "\n\n" + e.notes)
+			}
+			e.updated = num(x["updated_at"])
+		}
+		if !withReminders || len(e.reminders) > 0 {
+			out = append(out, e)
+		}
+	}
+	return out, rows.Err()
+}
 
 func (s *server) refreshAll() {
 	rows, err := readRows(s.db, collections["outside_calendars"], "")
@@ -358,11 +476,20 @@ func (s *server) fetchCalendar(address string) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		if resp.StatusCode == 401 || resp.StatusCode == 403 {
+			return "", errors.New("This address needs a sign-in. Use the private or secret link of the calendar.")
+		}
 		return "", fmt.Errorf("The calendar's server answered with code %d. Check the link.", resp.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 6<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxCalendarFile+1))
 	if err != nil {
 		return "", errors.New("The calendar could not be loaded completely.")
+	}
+	if len(b) > maxCalendarFile {
+		return "", errors.New("That calendar is larger than 10 MB.")
+	}
+	if strings.Contains(strings.ToLower(string(b[:min(len(b), 1000)])), "<html") {
+		return "", errors.New("This address shows a web page, not a calendar. Look for the link that ends in .ics.")
 	}
 	return string(b), nil
 }
@@ -371,11 +498,18 @@ func (s *server) fetchCalendar(address string) (string, error) {
 func (s *server) refreshOne(id string) {
 	s.refreshing.Lock()
 	defer s.refreshing.Unlock()
-	c, err := getRow(s.db, collections["outside_calendars"], id)
+	_, err := getRow(s.db, collections["outside_calendars"], id)
 	if err != nil {
 		return
 	}
-	text, err := s.fetchCalendar(str(c["url"]))
+	var stored, address string
+	if err := s.db.QueryRow("SELECT url FROM outside_calendars WHERE id=?", id).Scan(&stored); err != nil {
+		return
+	}
+	text := ""
+	if address, err = s.reveal(stored); err == nil {
+		text, err = s.fetchCalendar(address)
+	}
 	var events []fileEvent
 	if err == nil {
 		events, _, err = s.readCalendar(text)
@@ -392,15 +526,20 @@ func (s *server) refreshOne(id string) {
 			if _, err := tx.Exec("DELETE FROM outside_events WHERE calendar=?", id); err != nil {
 				return err
 			}
-			add, err := tx.Prepare("INSERT INTO outside_events(id,calendar,title,place,notes,starts,ends,all_day,zone,rule,skip) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+			add, err := tx.Prepare("INSERT INTO outside_events(id,calendar,title,place,notes,starts,ends,all_day,zone,rule,skip,uid) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
 			if err != nil {
 				return err
 			}
 			defer add.Close()
 			for _, e := range events {
-				if _, err := add.Exec(newID(), id, e.title, e.place, e.notes, e.start, e.end, e.allDay, e.zone, e.rule, listText(e.skip)); err != nil {
+				if _, err := add.Exec(newID(), id, e.title, e.place, e.notes, e.start, e.end, e.allDay, e.zone, e.rule, listText(e.skip), fileKey(e)); err != nil {
 					return err
 				}
+			}
+		}
+		if problem == "" {
+			if _, err := tx.Exec("UPDATE outside_calendars SET events=? WHERE id=?", len(events), id); err != nil {
+				return err
 			}
 		}
 		_, err := tx.Exec("UPDATE outside_calendars SET checked_at=?, problem=? WHERE id=?", s.now().UnixMilli(), problem, id)
@@ -424,54 +563,88 @@ func (s *server) handleRefresh(w http.ResponseWriter, _ *http.Request, _ *person
 	return reply(w, map[string]any{"ok": true})
 }
 
-// handleImportFile takes a calendar file over into our own calendar. The same
-// file can be imported twice without doubling anything.
+// handleImportFile takes a calendar file over into our own calendar. Importing
+// the same file again updates what changed in it. With ?try=1 it only counts.
 func (s *server) handleImportFile(w http.ResponseWriter, r *http.Request, me *person) error {
-	b, err := io.ReadAll(io.LimitReader(r.Body, 6<<20))
-	if err != nil {
-		return bad("The file could not be read.")
+	b, err := io.ReadAll(r.Body)
+	if err != nil || len(b) > maxCalendarFile {
+		return bad("That file is larger than 10 MB.")
 	}
 	events, failed, err := s.readCalendar(string(b))
 	if err != nil {
 		return err
 	}
-	added, known := 0, 0
+	if len(events) == 0 {
+		return bad("There are no events in this file.")
+	}
+	q := r.URL.Query()
+	try, byName := q.Get("try") != "", q.Get("names") != ""
+	people, err := readRows(s.db, collections["people"], "")
+	if err != nil {
+		return err
+	}
+	count := map[string]int{"added": 0, "updated": 0, "known": 0, "failed": failed, "several": 0, "nobody": 0}
 	col := collections["events"]
+	undo := errors.New("only counting")
 	err = s.inTx(func(tx *sql.Tx) error {
 		for _, e := range events {
-			key := ""
-			if e.uid != "" {
-				key = digest(e.uid + "/" + e.recurID)[:40]
-				var n int
-				if err := tx.QueryRow("SELECT count(*) FROM events WHERE file_uid=?", key).Scan(&n); err != nil {
-					return err
-				}
-				if n > 0 {
-					known++
-					continue
-				}
+			key := fileKey(e)
+			who := named(people, e.title)
+			if len(who) > 1 {
+				count["several"]++
+			} else if len(who) == 0 {
+				count["nobody"]++
 			}
 			reminders := []any{}
 			for _, m := range e.reminders {
 				reminders = append(reminders, m)
 			}
-			_, err := s.save(tx, col, "", map[string]any{"title": e.title, "place": e.place, "notes": e.notes, "starts": e.start, "ends": e.end, "all_day": e.allDay, "zone": e.zone, "rule": e.rule, "skip": toAny(e.skip), "reminders": reminders, "file_uid": key}, nil)
+			put := map[string]any{"title": e.title, "place": e.place, "notes": e.notes, "starts": e.start, "ends": e.end, "all_day": e.allDay, "zone": e.zone, "rule": e.rule, "skip": toAny(e.skip)}
+			id, sign := "", digest(e.title + "\n" + e.place + "\n" + e.notes + "\n" + e.start + e.end + e.zone + e.rule + strings.Join(e.skip, ","))[:20]
+			if key != "" {
+				var had string
+				err := tx.QueryRow("SELECT id,file_sign FROM events WHERE file_uid=?", key).Scan(&id, &had)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				if err == nil && had == sign {
+					count["known"]++ // also when the family changed its copy
+					continue
+				}
+			}
+			put["file_uid"], put["file_sign"] = key, sign
+			if id == "" {
+				put["reminders"] = reminders
+				if byName {
+					put["people"] = toAny(who)
+				}
+			}
+			_, err := s.save(tx, col, id, put, nil)
 			var u *userError
 			if errors.As(err, &u) {
-				failed++
+				count["failed"]++
 				continue
 			} else if err != nil {
 				return err
 			}
-			added++
+			if id == "" {
+				count["added"]++
+			} else {
+				count["updated"]++
+			}
+		}
+		if try {
+			return undo
 		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && err != undo {
 		return err
 	}
-	s.changed("events", "calendar")
-	return reply(w, map[string]int{"added": added, "known": known, "failed": failed})
+	if !try {
+		s.changed("events", "calendar")
+	}
+	return reply(w, count)
 }
 
 // ---- Our calendar for other apps ----
@@ -546,7 +719,7 @@ func (s *server) calendarFile() (string, error) {
 	stamp := s.now().UTC().Format("20060102T150405Z")
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//VA Family Tracker//EN\r\nCALSCALE:GREGORIAN\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n")
 	line("X-WR-CALNAME:" + escape.Replace(s.setting("family_name")))
-	if s.home.String() == "Europe/Berlin" {
+	if s.home().String() == "Europe/Berlin" {
 		b.WriteString(berlinZone)
 	}
 	short := func(v string) string { return strings.NewReplacer("-", "", ":", "").Replace(v) }
@@ -554,7 +727,7 @@ func (s *server) calendarFile() (string, error) {
 	for _, e := range events {
 		zone := e.zone
 		if zone == "" {
-			zone = s.home.String()
+			zone = s.home().String()
 		}
 		line("BEGIN:VEVENT")
 		line("UID:" + e.id + "@" + host)
@@ -583,7 +756,7 @@ func (s *server) calendarFile() (string, error) {
 			rule := e.rule
 			if r, err := parseRule(rule); err == nil && len(r.untilRaw) == 8 && !e.allDay {
 				u := r.until.AddDate(0, 0, 1).Add(-time.Second)
-				at := time.Date(u.Year(), u.Month(), u.Day(), 23, 59, 59, 0, e.location(s.home)).UTC()
+				at := time.Date(u.Year(), u.Month(), u.Day(), 23, 59, 59, 0, e.location(s.home())).UTC()
 				rule = strings.Replace(rule, "UNTIL="+r.untilRaw, "UNTIL="+at.Format("20060102T150405Z"), 1)
 			}
 			line("RRULE:" + rule)
@@ -594,6 +767,17 @@ func (s *server) calendarFile() (string, error) {
 					line("EXDATE;TZID=" + zone + ":" + short(k) + "T" + clock)
 				}
 			}
+		}
+		for _, m := range e.reminders {
+			line("BEGIN:VALARM")
+			line("ACTION:DISPLAY")
+			line("DESCRIPTION:" + escape.Replace(e.title))
+			if m >= 0 {
+				line(fmt.Sprintf("TRIGGER:-PT%dM", m))
+			} else {
+				line(fmt.Sprintf("TRIGGER:PT%dM", -m))
+			}
+			line("END:VALARM")
 		}
 		line("END:VEVENT")
 	}

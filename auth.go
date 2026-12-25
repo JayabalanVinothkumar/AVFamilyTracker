@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -187,10 +188,13 @@ func (s *server) handleHello(w http.ResponseWriter, r *http.Request, me *person)
 		if err := s.db.QueryRow("SELECT count(*) FROM logins").Scan(&n); err != nil {
 			return err
 		}
-		out["empty"] = n == 0
+		out["empty"], out["mail"] = n == 0, mailReady()
 		return reply(w, out)
 	}
-	out["me"], out["family_name"], out["zone"] = me, s.setting("family_name"), s.home.String()
+	out["me"], out["family_name"], out["zone"], out["family"], out["prefs"], out["mail"] = me, s.setting("family_name"), s.home().String(), s.familySettings(), s.prefs(me.ID), mailReady()
+	var unread int
+	_ = s.db.QueryRow("SELECT count(*) FROM news WHERE person=? AND read=0", me.ID).Scan(&unread)
+	out["news"] = unread
 	if me.parent() {
 		out["backup"] = s.backupState()
 	}
@@ -264,11 +268,12 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request, _ *person) 
 		if _, err := s.save(tx, collections["shopping_lists"], "", map[string]any{"name": "Groceries"}, nil); err != nil {
 			return err
 		}
-		if _, err := s.save(tx, collections["accounts"], "", map[string]any{"name": "Bank account"}, nil); err != nil {
+		if _, err := s.save(tx, collections["accounts"], "", map[string]any{"name": "Bank account", "opened": s.today()[:8] + "01"}, nil); err != nil {
 			return err
 		}
-		for _, c := range []string{"Groceries", "Home", "Children", "Transport", "Health", "Eating out", "Fun", "Clothes", "Travel", "Other"} {
-			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": c}, nil); err != nil {
+		for _, c := range []string{"Groceries/needs", "Housing/needs", "Home/needs", "Children/needs", "Transport/needs", "Health/needs", "Insurance/needs", "Subscriptions/wants", "Eating out/wants", "Fun/wants", "Clothes/wants", "Books and culture/culture", "Travel/wants", "Other/unexpected"} {
+			name, area, _ := strings.Cut(c, "/")
+			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": name, "area": area}, nil); err != nil {
 				return err
 			}
 		}
@@ -276,6 +281,9 @@ func (s *server) handleSetup(w http.ResponseWriter, r *http.Request, _ *person) 
 			if _, err := s.save(tx, collections["budget_categories"], "", map[string]any{"name": c, "type": "in"}, nil); err != nil {
 				return err
 			}
+		}
+		if err := s.seedLabels(tx); err != nil {
+			return err
 		}
 		_, err = tx.Exec("INSERT INTO logins(person,email,hash) VALUES(?,?,?)", id, email, hash)
 		return err
@@ -312,6 +320,16 @@ func (s *server) handleSignIn(w http.ResponseWriter, r *http.Request, _ *person)
 	}
 	if id == "" {
 		s.hash(in.Password, nil) // take the same time as for a known address
+	}
+	if id == "" {
+		var asked string
+		var refused bool
+		if s.db.QueryRow("SELECT hash,refused FROM requests WHERE email=?", email).Scan(&asked, &refused) == nil && s.passwordFits(in.Password, asked) {
+			if refused {
+				return bad("Your request to join was refused.")
+			}
+			return bad("A parent has not answered your request yet.")
+		}
 	}
 	if id == "" || !s.passwordFits(in.Password, hash) {
 		return &userError{400, "E-mail or password is not right."}
@@ -406,31 +424,53 @@ func (s *server) addLogins(people []map[string]any) error {
 
 // handleInvite makes a link for a person without a sign-in. For someone who
 // already has one, the same link sets a new password.
-func (s *server) handleInvite(w http.ResponseWriter, r *http.Request, _ *person) error {
+func (s *server) handleInvite(w http.ResponseWriter, r *http.Request, me *person) error {
+	var in struct{ Email string }
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
 	id := r.PathValue("id")
 	if _, err := getRow(s.db, collections["people"], id); err != nil {
 		return err
 	}
-	link, err := s.invite(id)
+	link, err := s.inviteFor(id, 7*24*time.Hour, me.ID)
 	if err != nil {
 		return err
 	}
-	return reply(w, map[string]string{"link": link})
+	sent := false
+	if in.Email != "" && mailReady() {
+		email, err := checkEmail(in.Email)
+		if err != nil {
+			return err
+		}
+		err = s.sendMail(email, me.Name+" invites you to the family app", me.Name+" invites you to "+s.setting("family_name")+". There you share calendar, tasks, shopping and more. The link works once, for seven days.", link)
+		if sent = err == nil; err != nil {
+			log.Printf("e-mail: %v", err) // the link is shown, so nothing is lost
+		}
+	}
+	return reply(w, map[string]any{"link": link, "sent": sent})
 }
 
 func (s *server) invite(person string) (string, error) {
+	return s.inviteFor(person, 7*24*time.Hour, "")
+}
+
+func (s *server) inviteFor(person string, valid time.Duration, by string) (string, error) {
 	token := secret()
 	err := s.inTx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM invites WHERE person=? OR expires_at<?", person, s.now().UnixMilli()); err != nil {
 			return err
 		}
-		_, err := tx.Exec("INSERT INTO invites(token,person,expires_at) VALUES(?,?,?)", digest(token), person, s.now().Add(7*24*time.Hour).UnixMilli())
+		_, err := tx.Exec("INSERT INTO invites(token,person,inviter,expires_at) VALUES(?,?,?,?)", digest(token), person, by, s.now().Add(valid).UnixMilli())
 		return err
 	})
 	return s.baseURL + "/invite/#" + token, err
 }
 
-type guest struct{ id, name, email string }
+type guest struct {
+	id, name, email, by string
+	until               int64
+}
 
 func (s *server) invited(q querier, r *http.Request) (*guest, error) {
 	ip := "invite/" + clientIP(r)
@@ -438,7 +478,7 @@ func (s *server) invited(q querier, r *http.Request) (*guest, error) {
 		return nil, errTooMany
 	}
 	g := &guest{}
-	err := q.QueryRow("SELECT p.id,p.name,coalesce(l.email,'') FROM invites i JOIN people p ON p.id=i.person LEFT JOIN logins l ON l.person=p.id WHERE i.token=? AND i.expires_at>?", digest(r.PathValue("token")), s.now().UnixMilli()).Scan(&g.id, &g.name, &g.email)
+	err := q.QueryRow("SELECT p.id,p.name,coalesce(l.email,''),i.expires_at,coalesce((SELECT name FROM people WHERE id=i.inviter),'') FROM invites i JOIN people p ON p.id=i.person LEFT JOIN logins l ON l.person=p.id WHERE i.token=? AND i.expires_at>?", digest(r.PathValue("token")), s.now().UnixMilli()).Scan(&g.id, &g.name, &g.email, &g.until, &g.by)
 	if errors.Is(err, sql.ErrNoRows) {
 		s.tries.add(s.now(), ip)
 		return nil, &userError{404, "This link was already used or is too old. Ask a parent for a new one."}
@@ -451,7 +491,7 @@ func (s *server) handleInviteInfo(w http.ResponseWriter, r *http.Request, _ *per
 	if err != nil {
 		return err
 	}
-	return reply(w, map[string]any{"name": g.name, "email": g.email, "family_name": s.setting("family_name")})
+	return reply(w, map[string]any{"name": g.name, "email": g.email, "family_name": s.setting("family_name"), "until": g.until, "by": g.by})
 }
 
 func (s *server) handleInviteAccept(w http.ResponseWriter, r *http.Request, _ *person) error {
