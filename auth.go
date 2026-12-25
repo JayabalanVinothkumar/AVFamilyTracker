@@ -20,11 +20,12 @@ import (
 )
 
 type person struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Role  string `json:"role"`
-	Email string `json:"email"`
-	token string
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Email   string `json:"email"`
+	token   string
+	program bool // an access key, not a person
 }
 
 func (p *person) parent() bool { return p != nil && p.Role == "parent" }
@@ -188,13 +189,17 @@ func (s *server) handleHello(w http.ResponseWriter, r *http.Request, me *person)
 		if err := s.db.QueryRow("SELECT count(*) FROM logins").Scan(&n); err != nil {
 			return err
 		}
-		out["empty"], out["mail"] = n == 0, mailReady()
+		out["empty"], out["mail"], out["door"] = n == 0, mailReady(), doorOptions()
 		return reply(w, out)
 	}
 	out["me"], out["family_name"], out["zone"], out["family"], out["prefs"], out["mail"] = me, s.setting("family_name"), s.home().String(), s.familySettings(), s.prefs(me.ID), mailReady()
 	var unread int
 	_ = s.db.QueryRow("SELECT count(*) FROM news WHERE person=? AND read=0", me.ID).Scan(&unread)
 	out["news"] = unread
+	out["helper"], out["door"] = s.helperOn(), doorOptions()
+	var hash, outside string
+	_ = s.db.QueryRow("SELECT hash,outside FROM logins WHERE person=?", me.ID).Scan(&hash, &outside)
+	out["has_password"], out["linked"] = hash != "", outside != ""
 	if me.parent() {
 		out["backup"] = s.backupState()
 	}
@@ -302,6 +307,9 @@ func (s *server) handleSignIn(w http.ResponseWriter, r *http.Request, _ *person)
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
+	if !passwordsOn() {
+		return bad("Passwords are turned off here. Use the other button.")
+	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	ip := clientIP(r)
 	pair, all := "in/"+ip+"/"+digest(email), "in/"+ip
@@ -384,7 +392,7 @@ func (s *server) handlePassword(w http.ResponseWriter, r *http.Request, me *pers
 	if err := s.db.QueryRow("SELECT hash FROM logins WHERE person=?", me.ID).Scan(&hash); err != nil {
 		return err
 	}
-	if len(in.Old) > 200 || !s.passwordFits(in.Old, hash) {
+	if hash != "" && (len(in.Old) > 200 || !s.passwordFits(in.Old, hash)) {
 		return bad("The current password is not right.")
 	}
 	if err := checkPassword(in.New); err != nil {

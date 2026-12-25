@@ -53,6 +53,9 @@ func newServer(dataDir, base, zone string) (*server, error) {
 			s.place.Store(l)
 		}
 	}
+	if err := loadWords(); err != nil {
+		return nil, err
+	}
 	return s, s.loadPages()
 }
 
@@ -64,6 +67,7 @@ func main() {
   serve                    run the app
   setup-code               show the code for creating the first account
   reset-password <e-mail>  make a link for choosing a new password
+  detach <e-mail>          remove the outside sign-in of someone, and sign them out
   backup                   write a backup now
   check-backup <file>      test that a backup can be read, and count what is in it
   restore <file>           put a backup back (stop the app first)
@@ -103,7 +107,7 @@ func run(command, arg string) error {
 			return errors.New("name the backup file")
 		}
 		return restore(dataDir, arg)
-	case "serve", "setup-code", "reset-password", "backup":
+	case "serve", "setup-code", "reset-password", "detach", "backup":
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -134,6 +138,8 @@ func run(command, arg string) error {
 			fmt.Println(link)
 		}
 		return err
+	case "detach":
+		return s.detach(arg)
 	case "backup":
 		p, err := s.backup("manual-" + s.now().In(s.home()).Format("2006-01-02-150405") + ".db.gz")
 		if err == nil {

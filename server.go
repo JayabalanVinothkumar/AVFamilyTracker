@@ -47,6 +47,12 @@ type server struct {
 		failed  time.Time
 	}
 	refreshing sync.Mutex
+	connect    *http.Client // for apps that the parents connected
+	syncing    sync.Mutex
+	soonLock   sync.Mutex
+	soon       *time.Timer
+	hooks      hookQueue
+	weather    weatherStore
 }
 
 type page struct {
@@ -117,18 +123,22 @@ func (s *server) route(mux *http.ServeMux, pattern string, who access, h handler
 			}
 			return h(w, r, me)
 		}()
-		if err == nil {
-			return
-		}
-		var u *userError
-		if !errors.As(err, &u) {
-			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
-			u = &userError{500, "Something went wrong on the server. Try again."}
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(u.code)
-		json.NewEncoder(w).Encode(map[string]string{"error": u.text})
+		s.answerError(w, r, err)
 	})
+}
+
+func (s *server) answerError(w http.ResponseWriter, r *http.Request, err error) {
+	if err == nil {
+		return
+	}
+	var u *userError
+	if !errors.As(err, &u) {
+		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+		u = &userError{500, "Something went wrong on the server. Try again."}
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(u.code)
+	json.NewEncoder(w).Encode(map[string]string{"error": u.text})
 }
 
 // sameSite refuses changes that another website tries to send with the
@@ -213,6 +223,41 @@ func (s *server) handler() http.Handler {
 	s.route(mux, "GET /api/backup", parents, s.handleBackupFile)
 	s.route(mux, "GET /api/live", member, s.handleLive)
 	s.route(mux, "/api/", open, func(http.ResponseWriter, *http.Request, *person) error { return errGone })
+	s.route(mux, "GET /api/connections", parents, s.handleConnections)
+	s.route(mux, "POST /api/connections/{kind}", parents, s.handleConnect)
+	s.route(mux, "DELETE /api/connections/{kind}", parents, s.handleDisconnect)
+	s.route(mux, "GET /api/connections/{kind}/choices", parents, s.handleChoices)
+	s.route(mux, "POST /api/connections/{kind}/sync", parents, s.handleSync)
+	s.route(mux, "POST /api/google/start", parents, s.handleGoogleStart)
+	s.route(mux, "GET /api/google/back", open, s.handleGoogleBack)
+	s.route(mux, "GET /api/inventory", member, s.handleBoxSearch)
+	s.route(mux, "POST /api/inventory", member, s.handleBoxAdd)
+	s.route(mux, "GET /api/photos", member, s.handlePhotos)
+	s.route(mux, "GET /api/photos/{id}", member, s.handlePhoto)
+	s.route(mux, "GET /api/weather", member, s.handleWeather)
+	s.route(mux, "GET /api/weather/places", member, s.handlePlaces)
+
+	s.route(mux, "GET /api/helper", parents, s.handleHelper)
+	s.route(mux, "POST /api/helper", parents, s.handleHelperSave)
+	s.route(mux, "POST /api/helper/ask", member, s.handleHelperAsk)
+
+	s.route(mux, "GET /api/programs", parents, s.handlePrograms)
+	s.route(mux, "POST /api/programs", parents, s.handleNewProgram)
+	s.route(mux, "DELETE /api/programs/{id}", parents, s.handleRemoveFrom("programs"))
+	s.route(mux, "GET /api/hooks", parents, s.handleHooks)
+	s.route(mux, "POST /api/hooks", parents, s.handleNewHook)
+	s.route(mux, "PATCH /api/hooks/{id}", parents, s.handleHook)
+	s.route(mux, "DELETE /api/hooks/{id}", parents, s.handleRemoveFrom("hooks"))
+	s.route(mux, "GET /api/screens", parents, s.handleScreens)
+	s.route(mux, "POST /api/screens", parents, s.handleNewScreen)
+	s.route(mux, "DELETE /api/screens/{id}", parents, s.handleRemoveFrom("screens"))
+	s.route(mux, "GET /show/{token}", open, s.handleShow)
+	s.programRoutes(mux)
+
+	s.route(mux, "GET /api/outside/start", open, s.handleOutsideStart)
+	s.route(mux, "GET /api/outside/back", open, s.handleOutsideBack)
+	s.route(mux, "DELETE /api/outside", member, s.handleUnlink)
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.db.PingContext(r.Context()); err != nil {
 			http.Error(w, "database", 503)
@@ -228,7 +273,7 @@ func (s *server) handler() http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		if r.URL.Path != "/api/live" {
+		if r.URL.Path != "/api/live" && r.URL.Path != "/api/v1/live" {
 			most := int64(8 << 20)
 			switch r.URL.Path {
 			case "/api/import":
@@ -329,6 +374,7 @@ type hub struct {
 }
 
 func (s *server) changed(names ...string) {
+	s.tellPrograms(names)
 	s.live.Lock()
 	defer s.live.Unlock()
 	for ch := range s.live.open {
@@ -378,10 +424,19 @@ func (s *server) handleLive(w http.ResponseWriter, r *http.Request, me *person) 
 			if !ok {
 				return nil
 			}
+			if me.program {
+				if n = kindOf[n]; n == "" {
+					continue
+				}
+			}
 			fmt.Fprintf(w, "data: %s\n\n", n)
 		case <-beat.C:
 			// Someone who was signed out must not go on listening.
-			if still, err := s.whoIs(nil, r); err != nil || still == nil || still.ID != me.ID {
+			still, err := s.whoIs(nil, r)
+			if me.program {
+				still, _, err = s.program(r)
+			}
+			if err != nil || still == nil || still.ID != me.ID {
 				return nil
 			}
 			fmt.Fprint(w, ": still here\n\n")

@@ -74,6 +74,8 @@ func (s *server) startPush(allowLocal bool) error {
 	s.push.public = b64.EncodeToString(pub)
 	s.push.key = &ecdsa.PrivateKey{D: new(big.Int).SetBytes(raw), PublicKey: ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(pub[1:33]), Y: new(big.Int).SetBytes(pub[33:])}}
 	s.push.client = outsideClient(allowLocal)
+	s.connect = outsideClient(allowLocal || privateNetwork)
+	s.connect.Timeout = 3 * time.Minute // a model at home thinks slowly; most calls end earlier by their context
 	s.push.queue = make(chan pushJob, 500)
 	for range 3 {
 		go func() {

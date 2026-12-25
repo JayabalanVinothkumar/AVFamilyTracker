@@ -464,13 +464,22 @@ func (s *server) refreshAll() {
 	}
 }
 
-func (s *server) fetchCalendar(address string) (string, error) {
+func (s *server) fetchCalendar(address, source string) (string, error) {
 	req, err := http.NewRequest("GET", address, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "FamilyCalendar/1.0")
-	resp, err := s.push.client.Do(req)
+	client := s.push.client
+	if source != "" {
+		l, err := s.linkOf(source)
+		if err != nil || hostOf(l.address) != req.URL.Host {
+			return "", errors.New("This calendar belongs to a connection that no longer exists.")
+		}
+		l.auth(req)
+		client = s.connect
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", errors.New("The calendar's server can't be reached.")
 	}
@@ -498,7 +507,7 @@ func (s *server) fetchCalendar(address string) (string, error) {
 func (s *server) refreshOne(id string) {
 	s.refreshing.Lock()
 	defer s.refreshing.Unlock()
-	_, err := getRow(s.db, collections["outside_calendars"], id)
+	row, err := getRow(s.db, collections["outside_calendars"], id)
 	if err != nil {
 		return
 	}
@@ -508,7 +517,7 @@ func (s *server) refreshOne(id string) {
 	}
 	text := ""
 	if address, err = s.reveal(stored); err == nil {
-		text, err = s.fetchCalendar(address)
+		text, err = s.fetchCalendar(address, str(row["source"]))
 	}
 	var events []fileEvent
 	if err == nil {

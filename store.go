@@ -82,7 +82,7 @@ func init() {
 			{name: "place", kind: kText}, {name: "notes", kind: kLong}, {name: "people", kind: kPeople}, {name: "color", kind: kColor}, {name: "rule", kind: kText}, {name: "skip", kind: kStrs}, {name: "reminders", kind: kInts},
 			{name: "series", kind: kText}, {name: "series_date", kind: kText}, {name: "file_uid", kind: kText, inner: true}, {name: "file_sign", kind: kText, inner: true}}})
 	define(&collection{name: "outside_calendars", parentsOnly: true, order: "name", check: checkOutside, remove: removeOutside, after: outsideChanged, touches: []string{"calendar"},
-		fields: []field{{name: "name", kind: kText, need: true}, {name: "url", kind: kSecret, need: true}, {name: "people", kind: kPeople}, {name: "by_name", kind: kBool}, {name: "color", kind: kColor}, {name: "hidden", kind: kBool}, {name: "checked_at", kind: kInt, inner: true}, {name: "events", kind: kInt, inner: true}, {name: "problem", kind: kText, inner: true}}})
+		fields: []field{{name: "name", kind: kText, need: true}, {name: "url", kind: kSecret, need: true}, {name: "people", kind: kPeople}, {name: "by_name", kind: kBool}, {name: "color", kind: kColor}, {name: "hidden", kind: kBool}, {name: "checked_at", kind: kInt, inner: true}, {name: "events", kind: kInt, inner: true}, {name: "problem", kind: kText, inner: true}, {name: "source", kind: kText, inner: true}}})
 	define(&collection{name: "outside_extras", order: "created_at", check: checkExtra, touches: []string{"calendar"},
 		fields: []field{{name: "key", kind: kText, need: true}, {name: "people", kind: kPeople}, {name: "reminders", kind: kInts}, {name: "notes", kind: kLong}}})
 	define(&collection{name: "tasks", order: "created_at", check: checkTask, after: taskChanged, touches: []string{"points"},
@@ -130,7 +130,7 @@ func init() {
 // innerTables hold what is not edited through a form.
 const innerTables = `
 CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS logins(person TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, email TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, wants TEXT NOT NULL DEFAULT '{}', prefs TEXT NOT NULL DEFAULT '{}');
+CREATE TABLE IF NOT EXISTS logins(person TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, email TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, wants TEXT NOT NULL DEFAULT '{}', prefs TEXT NOT NULL DEFAULT '{}', outside TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES logins(person) ON DELETE CASCADE, device TEXT NOT NULL, created_at INTEGER NOT NULL, seen_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invites(token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, inviter TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS phones(endpoint TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES logins(person) ON DELETE CASCADE, session TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, app TEXT NOT NULL DEFAULT 'family');
@@ -138,7 +138,8 @@ CREATE TABLE IF NOT EXISTS sent(what TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pictures(id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS outside_events(id TEXT PRIMARY KEY, calendar TEXT NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, notes TEXT NOT NULL, starts TEXT NOT NULL, ends TEXT NOT NULL, all_day INTEGER NOT NULL, zone TEXT NOT NULL, rule TEXT NOT NULL, skip TEXT NOT NULL, uid TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS news(id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES logins(person) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL, open TEXT NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, at INTEGER NOT NULL, refused INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, at INTEGER NOT NULL, refused INTEGER NOT NULL DEFAULT 0, outside TEXT NOT NULL DEFAULT '');
+CREATE UNIQUE INDEX IF NOT EXISTS one_outside ON logins(outside) WHERE outside<>'';
 CREATE UNIQUE INDEX IF NOT EXISTS one_code ON barcodes(code);
 CREATE UNIQUE INDEX IF NOT EXISTS one_extra ON outside_extras(key);
 CREATE UNIQUE INDEX IF NOT EXISTS one_month ON kakeibo(month);
@@ -200,7 +201,7 @@ func openStore(path string) (*sql.DB, error) {
 			}
 		}
 	}
-	_, err = db.Exec(innerTables)
+	_, err = db.Exec(innerTables + connectTables + programTables)
 	return db, err
 }
 

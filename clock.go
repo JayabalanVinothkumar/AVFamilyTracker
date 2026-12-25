@@ -38,6 +38,7 @@ func (s *server) runClock(stop <-chan struct{}) {
 			lastRefresh = now
 			go s.refreshAll()
 		}
+		s.syncDue()
 		s.backupIfDue()
 		select {
 		case <-stop:

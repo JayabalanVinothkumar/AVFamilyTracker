@@ -466,6 +466,9 @@ func (s *server) handleAskToJoin(w http.ResponseWriter, r *http.Request, _ *pers
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
+	if !joinOn() {
+		return &userError{403, "Ask a parent for an invite link."}
+	}
 	ip := "ask/" + clientIP(r)
 	if s.tries.blocked(s.now(), ip, 5) {
 		return errTooMany
@@ -529,8 +532,8 @@ func (s *server) handleAnswerRequest(w http.ResponseWriter, r *http.Request, me 
 	}
 	var name, email string
 	err := s.inTx(func(tx *sql.Tx) error {
-		var hash string
-		err := tx.QueryRow("SELECT name,email,hash FROM requests WHERE id=?", r.PathValue("id")).Scan(&name, &email, &hash)
+		var hash, outside string
+		err := tx.QueryRow("SELECT name,email,hash,outside FROM requests WHERE id=?", r.PathValue("id")).Scan(&name, &email, &hash, &outside)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errGone
 		} else if err != nil {
@@ -558,7 +561,7 @@ func (s *server) handleAnswerRequest(w http.ResponseWriter, r *http.Request, me 
 				return err
 			}
 		}
-		if _, err := tx.Exec("INSERT INTO logins(person,email,hash) VALUES(?,?,?)", in.Person, email, hash); err != nil {
+		if _, err := tx.Exec("INSERT INTO logins(person,email,hash,outside) VALUES(?,?,?,?)", in.Person, email, hash, outside); err != nil {
 			return err
 		}
 		_, err = tx.Exec("DELETE FROM requests WHERE id=?", r.PathValue("id"))
