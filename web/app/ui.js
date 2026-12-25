@@ -8,6 +8,11 @@ export function toast(text, action) {
   document.body.append(el)
   setTimeout(() => el.remove(), action ? 6000 : 3500)
 }
+/** Deletes at once. For a few seconds, Undo brings it back. */
+export async function undoable(name, row) {
+  await remove(name, row.id)
+  toast(t('Deleted'), { label: t('Undo'), run: () => save(name, null, { ...row }).catch(fail) })
+}
 export const fail = (err) => { if (!(err instanceof Error && 'code' in err)) console.error(err); toast(err.message || t('Something went wrong. Try again.')) }
 
 // ---- Sheets: slide up on a phone, sit in the middle on a computer ----
@@ -254,6 +259,22 @@ function repeatField(f, v) {
 }
 
 let counter = 0
+// Reads a field. A problem is shown under the field and, when the form is
+// sent, the field gets the focus.
+function check(f, p, sending) {
+  p.el.querySelector('.field-problem')?.remove()
+  p.el.removeAttribute('data-wrong')
+  try {
+    const v = p.read()
+    if (f.need && (v === '' || v == null)) throw new Error(t('Fill in “{field}”.', { field: f.label }))
+    return v
+  } catch (err) {
+    p.el.dataset.wrong = ''
+    p.el.append(h('small', { class: 'field-problem', role: 'alert' }, err.message))
+    if (sending) { p.el.querySelector('input, select, textarea, button')?.focus(); err.shown = true }
+    throw err
+  }
+}
 /** Shows a form in a sheet. save(values) may throw to keep the sheet open. */
 export function form(title, fields, values, { save, remove, label, locked, removeLabel } = {}) {
   const parts = []
@@ -266,19 +287,23 @@ export function form(title, fields, values, { save, remove, label, locked, remov
       try {
         for (const [f, p] of parts) {
           if (p.el.hidden) continue
-          const v = p.read()
+          const v = check(f, p, true)
           if (v === undefined) continue
-          if (f.need && (v === '' || v == null)) throw new Error(t('Fill in “{field}”.', { field: f.label }))
           out[f.name] = v
         }
         button.disabled = true
         await save(out)
         close()
-      } catch (err) { button.disabled = false; fail(err) }
+      } catch (err) { button.disabled = false; if (!err.shown) fail(err) }
     } }, grid)
     for (const f of fields.filter(Boolean)) {
       f.id = 'f' + ++counter
       const p = types[f.type || 'text'](f, values[f.name])
+      // A field is checked when one leaves it, and the note goes once it is right.
+      if (f.need || ['money', 'number', 'date', 'time'].includes(f.type)) {
+        p.el.addEventListener('focusout', (e) => { if (!p.el.contains(e.relatedTarget) && p.el.dataset.touched) try { check(f, p) } catch {} })
+        p.el.addEventListener('input', () => { p.el.dataset.touched = '1'; if (p.el.querySelector('.field-problem')) try { check(f, p) } catch {} })
+      }
       if (f.hidden) p.el.hidden = true
       f.part = p
       parts.push([f, p])

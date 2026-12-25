@@ -1,6 +1,7 @@
-// Home: the family's house. Every person has a window, lit when their day has
-// something in it. Below it are the blocks each person has chosen.
-import { h, fill, svg, icon, D, api, rows, need, me, colorOf, euro, euroShort, shows, state, keep, announce, person } from './base.js'
+// Home: today's date as the title, then a window for every person, lit when
+// their day has something in it. Below are the blocks each person has chosen.
+// It starts with what is planned, not with a greeting or a row of figures.
+import { h, fill, icon, D, api, rows, need, colorOf, euro, euroShort, shows, state, keep, announce, person } from './base.js'
 import { t, tn } from './texts.js'
 import { face, section, segments, sheet, toast, fail } from './ui.js'
 import { itemRow } from './calendar.js'
@@ -8,7 +9,7 @@ import { taskRow, dueOrder, isOpen, isLate } from './tasks.js'
 import { slots, showRecipe } from './food.js'
 import { planOn, planRow, sortedNotes, noteCard, editNote, postCard } from './around.js'
 
-const wide = ['numbers', 'limits']
+const wide = ['limits']
 /** Every block of the page, with the part of the app it belongs to. */
 const blocks = () => ({
   numbers: [t('Key figures'), ''], limits: [t('Warning about limits'), 'budget'], agenda: [t('Agenda'), ''], tasks: [t('Tasks'), ''], schedule: [t('Work, school and activities'), 'week'], meals: [t('Meals today'), 'meals'],
@@ -16,7 +17,8 @@ const blocks = () => ({
 })
 function order() {
   const own = state.hello.prefs?.home, all = Object.keys(blocks())
-  if (!Array.isArray(own)) return all.map((id) => ({ id, on: true }))
+  // Key figures are there for whoever wants them, but not shown at first.
+  if (!Array.isArray(own)) return [...all.filter((id) => id !== 'numbers'), 'numbers'].map((id) => ({ id, on: id !== 'numbers' }))
   const known = own.filter((b) => all.includes(b.id))
   return [...known, ...all.filter((id) => !known.some((b) => b.id === id)).map((id) => ({ id, on: true }))]
 }
@@ -32,8 +34,9 @@ export default async function home(page) {
   await get()
   if (page.gone) return
   const house = h('div', { class: 'house' }), rooms = h('div', { class: 'rooms' })
-  page.head.replaceWith(house)
-  page.body.append(rooms, h('button', { type: 'button', class: 'link arrange', onclick: arrange }, t('Arrange this page')))
+  page.title.textContent = D.fmt(today, { weekday: 'long', day: 'numeric', month: 'long' })
+  page.actions.append(h('a', { class: 'round bell', href: '#/news', 'aria-label': t('Notifications') }, icon('bell'), h('span', { class: 'badge', 'data-badge': '', hidden: !state.news }, String(state.news || ''))))
+  page.body.append(house, rooms, h('button', { type: 'button', class: 'link arrange', onclick: arrange }, t('Arrange this page')))
   const parts = {
     numbers: () => numbers(items, money, today), limits: () => limits(money),
     agenda: () => agenda(items, today, span, (v) => { span = v; keep('home-agenda', v); draw() }),
@@ -42,7 +45,7 @@ export default async function home(page) {
     post: () => { const p = rows('posts').slice().sort((a, b) => b.created_at - a.created_at)[0]; return p && section(t('Latest post'), h('a', { class: 'link', href: '#/posts' }, t('All posts')), postCard(p)) },
   }
   const draw = () => {
-    fill(house, sky(), wall(items.filter((i) => i.start.slice(0, 10) <= today && i.end.slice(0, 10) >= today)))
+    fill(house, wall(items.filter((i) => i.start.slice(0, 10) <= today && i.end.slice(0, 10) >= today)))
     const all = blocks(), chosen = order().filter((b) => b.on && (!all[b.id][1] || shows(all[b.id][1]))).map((b) => b.id)
     // Two columns on a wide screen: the blocks go left and right in turn.
     const cols = [h('div', {}), h('div', {})], top = h('div', { class: 'rooms-top' })
@@ -71,16 +74,6 @@ function arrange() {
   })
 }
 
-function sky() {
-  const hour = +D.now().slice(11, 13)
-  const [part, words] = hour < 5 ? ['night', t('Good night')] : hour < 11 ? ['morning', t('Good morning')] : hour < 17 ? ['day', t('Hello')] : hour < 21 ? ['evening', t('Good evening')] : ['night', t('Good evening')]
-  const heart = 'M0 8C-6 3-9 0-9-4a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2C9 0 6 3 0 8Z'
-  return h('header', { class: 'sky ' + part },
-    h('a', { class: 'round sky-bell', href: '#/news', 'aria-label': t('Notifications') }, icon('bell'), h('span', { class: 'badge', 'data-badge': '', hidden: !state.news }, String(state.news || ''))),
-    h('div', { class: 'greeting' }, h('p', {}, `${words}, ${me().name}`), h('h1', {}, D.fmt(D.today(), { weekday: 'long' })), h('p', { class: 'date' }, D.fmt(D.today(), { day: 'numeric', month: 'long' }))),
-    svg('svg', { class: 'smoke', viewBox: '-20 -60 60 80', 'aria-hidden': 'true' }, svg('path', { d: heart, transform: 'translate(0 0)', fill: '#fff' }), svg('path', { d: heart, transform: 'translate(15 -26) scale(.62)', fill: '#fff', opacity: '.8' }), svg('path', { d: heart, transform: 'translate(6 -46) scale(.4)', fill: '#fff', opacity: '.6' })))
-}
-
 function wall(todays) {
   const now = D.now()
   const windows = rows('people').map((p) => {
@@ -93,9 +86,7 @@ function wall(todays) {
     const line = birthday ? t('Turns {n} today', { n: birthday.age }) : next ? (next.all_day ? next.title : `${next.start.slice(11)} ${next.title}`) : plan ? `${plan.starts} ${plan.title}` : due.length ? tn(due.length, '{n} task', '{n} tasks') : t('Free')
     return h('a', { class: 'window' + (lit ? ' lit' : ''), href: `#/calendar/${now.slice(0, 10)}/${p.id}`, css: { '--c': colorOf(p) } }, h('span', { class: 'pane' }, face(p, 'large')), h('b', {}, p.name), h('small', {}, line))
   })
-  return h('div', { class: 'wall' },
-    svg('svg', { class: 'roof', viewBox: '0 0 400 96', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('path', { class: 'chimney', d: 'M302 20h30v50h-30Z' }), svg('path', { class: 'gable', d: 'M0 96V88L200 14 400 88v8Z' }), svg('path', { class: 'beam', d: 'M-20 90 200 9 420 90', 'vector-effect': 'non-scaling-stroke' })),
-    h('div', { class: 'windows' }, windows))
+  return h('div', { class: 'windows' }, windows)
 }
 
 const onDay = (items, d) => items.filter((i) => i.start.slice(0, 10) <= d && i.end.slice(0, 10) >= d)

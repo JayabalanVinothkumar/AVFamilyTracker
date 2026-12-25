@@ -1,7 +1,7 @@
 // Week plan, notes, posts, contacts, notifications and the family itself.
 import { h, fill, icon, D, api, rows, byId, need, load, save, remove, colorOf, person, persons, isParent, weekdays, me, colors, announce, state } from './base.js'
 import { t, tn } from './texts.js'
-import { form, sheet, ask, choose, toast, fail, empty, face, faces, peopleFilter, section, segments } from './ui.js'
+import { form, sheet, ask, choose, toast, fail, empty, face, faces, peopleFilter, section, segments, undoable } from './ui.js'
 // ---- Week plan ----
 
 const planKinds = () => [['school', t('School')], ['work', t('Work')], ['studies', t('Studies')], ['activity', t('Activity')], ['other', t('Other')]]
@@ -58,7 +58,7 @@ export async function week(page) {
           if (rest.length) await save('week_plan', o.id, { days: rest }); else await remove('week_plan', o.id)
         }
       },
-      remove: x.id ? () => remove('week_plan', x.id) : null })
+      remove: x.id ? () => undoable('week_plan', x) : null })
   }
   async function open(x, d) {
     const off = x.skip.includes(d)
@@ -98,7 +98,7 @@ const noteColors = () => [['white', t('White')], ['yellow', t('Yellow')], ['rose
 export function editNote(n) {
   return form(n.id ? t('Edit note') : t('New note'), [{ name: 'title', label: t('Title'), most: 100 }, { name: 'body', type: 'long', rows: 6, most: 500, label: t('Text'), focus: !n.id }, { name: 'color', type: 'pick', most: 5, label: t('Colour'), options: noteColors() },
     { name: 'keep', type: 'pick', label: t('Keep it'), menu: true, options: [['always', t('Until someone deletes it')], ['tonight', t('Until tonight')], ['day', t('For 24 hours')], ['week', t('For a week')]] }, { name: 'pinned', type: 'yes', label: t('Keep at the top') }], n, {
-    save: (v) => { if (!v.title && !v.body) throw new Error(t('Write something first.')); return save('notes', n.id, v) }, remove: n.id ? () => remove('notes', n.id) : null })
+    label: t('Save note'), save: (v) => { if (!v.title && !v.body) throw new Error(t('Write something first.')); return save('notes', n.id, v) }, remove: n.id ? () => undoable('notes', n) : null })
 }
 export const sortedNotes = () => rows('notes').filter((n) => !n.until || n.until > Date.now()).sort((a, b) => b.pinned - a.pinned || b.updated_at - a.updated_at)
 export const noteCard = (n) => h('button', { type: 'button', class: 'note ' + (n.color || ''), onclick: () => editNote(n) }, n.pinned && icon('needle'), n.title && h('b', {}, n.title), n.body && h('p', {}, n.body),
@@ -125,7 +125,7 @@ export function postCard(p) {
     (mine || isParent()) && h('button', { type: 'button', class: 'round', 'aria-label': t('More'), onclick: async () => {
       const what = await choose(t('This post'), [mine && { value: 'edit', label: t('Edit'), icon: 'note' }, { value: 'delete', label: t('Delete'), icon: 'trash' }].filter(Boolean))
       if (what === 'edit') editPost(p)
-      if (what === 'delete' && await ask(t('Delete this post?'), null, t('Delete'))) remove('posts', p.id).catch(fail)
+      if (what === 'delete') undoable('posts', p).catch(fail)
     } }, icon('dots'))),
   p.body && h('p', { class: 'post-text' }, p.body), p.picture && h('img', { src: '/api/pictures/' + p.picture, alt: '', loading: 'lazy' }), p.link && h('a', { class: 'fact', href: p.link, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), h('span', {}, p.link.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))),
   h('footer', {}, others.length > 0 && h('span', { class: 'seen' }, icon('eye'), others.map((x) => x.name).join(', ')), !seen && h('button', { type: 'button', class: 'big quiet', onclick: () => api('POST', `posts/${p.id}/seen`).then(() => load('posts', true)).then(() => announce('posts')).catch(fail) }, icon('check'), t('Seen'))))
@@ -156,7 +156,7 @@ export async function contacts(page) {
   await need('contacts')
   const area = h('div')
   page.body.append(area)
-  const edit = (c) => form(c.id ? t('Edit contact') : t('New contact'), [{ name: 'name', label: t('Name'), need: true, focus: !c.id }, { name: 'about', label: t('Who is it?'), placeholder: t('Doctor, neighbour, school') }, { name: 'phone', label: t('Phone'), input: 'tel' }, { name: 'email', label: t('E-mail'), input: 'email' }, { name: 'address', type: 'long', rows: 2, label: t('Address') }, { name: 'emergency', type: 'yes', label: t('Emergency contact') }, { name: 'people', type: 'people', label: t('For whom') }, { name: 'notes', type: 'long', label: t('Notes') }], c, { save: (v) => save('contacts', c.id, v), remove: c.id ? () => remove('contacts', c.id) : null })
+  const edit = (c) => form(c.id ? t('Edit contact') : t('New contact'), [{ name: 'name', label: t('Name'), need: true, focus: !c.id }, { name: 'about', label: t('Who is it?'), placeholder: t('Doctor, neighbour, school') }, { name: 'phone', label: t('Phone'), input: 'tel' }, { name: 'email', label: t('E-mail'), input: 'email' }, { name: 'address', type: 'long', rows: 2, label: t('Address') }, { name: 'emergency', type: 'yes', label: t('Emergency contact') }, { name: 'people', type: 'people', label: t('For whom') }, { name: 'notes', type: 'long', label: t('Notes') }], c, { label: t('Save contact'), save: (v) => save('contacts', c.id, v), remove: c.id ? () => undoable('contacts', c) : null })
   if (isParent()) page.plus(t('New contact'), () => edit({}))
   page.live(['contacts', 'people'], () => {
     const list = rows('contacts')

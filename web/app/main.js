@@ -117,13 +117,22 @@ async function show() {
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current')
   })
   window.scrollTo(0, 0)
+  // Nothing shows for a short wait. After that, grey rows stand in for the
+  // page, and after ten seconds a line says that it takes long.
+  const stand = h('div', { class: 'standin', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(() => h('div', { class: 'standin-row' })))
+  const slow = h('p', { class: 'calm', role: 'status' }, t('This takes longer than usual.'))
+  const timers = [setTimeout(() => { if (!gone && !body.childElementCount) body.append(stand) }, 300), setTimeout(() => { if (!gone && stand.isConnected) stand.before(slow) }, 10000)]
+  const done = () => { timers.forEach(clearTimeout); stand.remove(); slow.remove() }
+  cleanups.push(done)
   try {
     await need('people')
     if (!gone) await p.view(page)
+    done()
     if (gone) return
     if (key === 'home') page.plus(t('Add'), quickAdd)
     if (page.isNew) { history.replaceState(null, '', '#/' + key); page.add?.() }
   } catch (e) {
+    done()
     if (!gone) { fail(e); fill(body, h('div', { class: 'empty' }, h('h3', {}, e.message), h('button', { type: 'button', class: 'big', onclick: show }, t('Try again')))) }
   }
 }
