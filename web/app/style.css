@@ -391,3 +391,38 @@ button.grow { align-self: stretch; align-content: center; }
 .note.yellow { background: #ffedb0; } .note.rose { background: #ffdbe4; } .note.blue { background: #d8e9fd; } .note.green { background: #d9f1df; } .note:is(.yellow, .rose, .blue, .green) { color: #2d1130; } .note:is(.yellow, .rose, .blue, .green) small { color: #5c4660; }
 .recipe-side .quick { margin: 10px 0 12px; } .i-dots { stroke-width: 3.4; }
 .door { align-content: center; gap: 14px; } .door > .door-foot { width: 100%; max-width: 400px; color: #fff; padding: 0 8px; font-weight: 550; } .door-foot > button { min-height: 44px; margin-left: auto; }
+
+/* ---- Helper, connections ---- */
+.round.top-helper { color: var(--rose); }
+.side-helper { display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 44px; border-radius: 12px; font-weight: 550; margin-top: 8px; background: #ffffff1c; } .side-helper:hover { background: #ffffff30; }
+:root:is([data-nav="left"], [data-nav="right"]) .side-helper { flex-direction: column; gap: 1px; justify-content: center; font-size: .72rem; min-height: 54px; padding: 4px; }
+@media (min-width: 960px) { :root:not([data-nav="bottom"]) .top-helper { display: none; } }
+.tile.wide { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; }
+.helper { display: grid; gap: 12px; } .helper textarea { width: 100%; min-height: 96px; border: 0; border-radius: var(--corner); padding: 14px; background: var(--ground); font-size: 1.1rem; resize: vertical; } .helper.busy { opacity: .6; }
+.sheet .helper-row { background: var(--ground); align-items: flex-start; padding-top: 12px; } .helper-row input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--rose); flex: none; }
+.helper-line { display: flex; align-items: center; gap: 8px; } .plain-input { flex: 1; min-width: 0; width: 100%; border: 0; padding: 2px 0; background: none; font-weight: 600; border-bottom: 1px dashed var(--line); }
+.ticks { border: 0; margin: 0; padding: 0; display: grid; } .ticks legend { padding: 0; font-size: .92rem; font-weight: 600; }
+.hints ol { padding: 8px 0 8px 20px; display: grid; gap: 6px; } .connect-state { display: grid; gap: 8px; } .connect-state .big { justify-self: start; }
+.list.gap { margin-top: 16px; } .sheet .list { background: var(--ground); }
+.door-below { display: grid; gap: 10px; margin-top: 10px; } .big.outside { background: var(--press); color: var(--ink); width: 100%; }
+
+/* ---- Wall display: always a night sky, so that a tablet does not light up the room ---- */
+#app:has(.page-wall) { display: block; } #app:has(.page-wall) :is(.side, .tabs) { display: none !important; }
+.page-wall { --ground: #1d0f2b; --wall: #2c1a3d; --ink: #fbf3f8; --soft: #cbb7d2; --line: #46305a; --press: #3b2550; --rose: #ff8fa3; --on-rose: #2d0a1a; --bad: #ffb0a8; position: relative; isolation: isolate; color: var(--ink); background: linear-gradient(160deg, #2a1547, #160a22 70%); min-height: 100dvh; padding: calc(var(--safe-top) + 20px) max(24px, env(safe-area-inset-right)) calc(var(--safe-bottom) + 24px) max(24px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 20px; }
+.page-wall > .body { max-width: none; width: 100%; margin: 0; padding: 0; } .page-wall .late { color: #ffc46b; }
+.wall-photo, .wall-sleep-photo { position: fixed; inset: 0; z-index: -1; overflow: hidden; } .wall-photo::after { content: ""; position: absolute; inset: 0; background: #160a22cc; }
+.wall-photo:empty { display: none; } :is(.wall-photo, .wall-sleep-photo) img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 1.5s; } :is(.wall-photo, .wall-sleep-photo) img.goes { opacity: 0; }
+.wall-top { display: flex; align-items: flex-start; gap: 12px 40px; flex-wrap: wrap; } .wall-clock { line-height: 1.1; } .wall-clock p { font: 600 clamp(1.1rem, 2.4vw, 1.7rem)/1.2 var(--display); color: var(--soft); }
+.wall-time { font: 800 clamp(4rem, 12vw, 8.5rem)/.86 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; display: block; }
+.wall-weather { flex: 1; min-width: 260px; display: flex; flex-wrap: wrap; gap: 14px 36px; align-items: center; padding-top: 10px; } .wall-now { display: flex; align-items: center; gap: 14px; } .wall-now .icon { width: 58px; height: 58px; stroke-width: 1.5; color: var(--glow); } .wall-now > b { font: 800 3rem/1 var(--display); padding-top: 8px; } .wall-now span { display: grid; font-weight: 600; } .wall-now small { font-size: .95rem; font-weight: 400; }
+.wall-hours { list-style: none; display: flex; gap: 22px; } .wall-hours li { display: grid; justify-items: center; gap: 2px; font-weight: 600; } .wall-hours small { min-height: 1.2em; font-weight: 400; }
+.wall-buttons { display: flex; margin-left: auto; color: var(--soft); }
+.wall-parts { columns: 300px; column-gap: 16px; }
+.wall-part { background: color-mix(in srgb, var(--wall) 86%, transparent); border-radius: 22px; padding: 18px 20px 14px; margin-bottom: 16px; break-inside: avoid; } .wall-part h2 { font-size: 1.45rem; padding-bottom: 6px; }
+.wall-part ul { list-style: none; display: grid; } .wall-part li { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 5px 0; font-size: 1.08rem; overflow-wrap: anywhere; } .wall-part li + li { border-top: 1px solid var(--line); } .wall-part li small { font-size: .92rem; }
+.is-today li time { min-width: 4.6ch; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--soft); } .is-today li { padding-left: 14px; position: relative; } .is-today li::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 5px; border-radius: 3px; background: var(--bar, var(--shared)); } .is-today li.is-now time { color: var(--glow); }
+.wall-tick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; } .wall-tick .tick { flex: none; } .wall-note { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.wall-undo { color: var(--soft); justify-content: space-between; } .wall-undo button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--press); color: var(--ink); font-weight: 650; }
+.wall-sleep { position: fixed; inset: 0; z-index: 20; background: #0a0410; } .wall-sleep-photo { z-index: 0; } .wall-sleep-clock { position: absolute; left: 6%; top: 68%; display: grid; transition: left 3s, top 3s; text-shadow: 0 2px 18px #000a; } .wall-sleep-clock b { font: 800 clamp(4rem, 13vw, 9rem)/.86 var(--display); font-variant-numeric: tabular-nums; } .wall-sleep-clock span { font: 600 clamp(1.1rem, 2.4vw, 1.8rem)/1.2 var(--display); }
+.wall-chosen { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .wall-chosen .link { margin-left: auto; }
+@media (max-width: 599px) { .wall-top { position: relative; } .wall-buttons { position: absolute; top: -8px; right: -14px; } .wall-hours { gap: 16px; } }

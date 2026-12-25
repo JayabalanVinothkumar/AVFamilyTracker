@@ -36,9 +36,27 @@ const checked = (send) => ({ repeat, ...v }) => { if (repeat !== v.password) thr
 const link = (text, run) => h('button', { type: 'button', class: 'link', onclick: run }, text)
 const said = (root, title, text) => () => fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('h1', {}, title), h('p', {}, text), h('button', { type: 'button', class: 'big', onclick: () => signIn(root) }, t('Back to signing in')))))
 
-export const signIn = (root) => door(root, app === 'calendar' ? 'Our Calendar' : 'VA Family Tracker', null,
-  [email(), { name: 'password', label: t('Password'), type: 'password', auto: 'current-password' }], t('Sign in'), (v) => api('POST', 'sign-in', v),
-  { below: h('div', { class: 'door-links' }, link(t('Forgot the password?'), () => forgot(root)), link(t('Got an invite?'), () => paste(root)), link(t('Ask to join'), () => join(root))) })
+/** What came back from the family's own sign-in service. */
+export function outsideWords(word) {
+  const name = state.hello?.door?.name || ''
+  return {
+    cancelled: t('The sign-in was cancelled.'), expired: t('That took too long. Try again.'), used: t('This e-mail address already has an account here. Sign in with your password, then link {name} in the settings.', { name }), taken: t('This {name} account is linked to someone else here.', { name }), linked: t('{name} is linked. You can sign in with it now.', { name }),
+    unreachable: t('{name} can’t be reached at the moment. Try again later.', { name }), failed: t('{name} did not confirm the sign-in. Try again, or ask the person who runs the server.', { name }), off: t('This way of signing in is not set up.'), closed: t('Nobody here has this account yet. Ask a parent for an invite link.'),
+    asked: t('Your request was sent. Try again once a parent has accepted it.'), 'no-email': t('{name} did not pass on an e-mail address, which is needed here.', { name }), 'invite-over': t('This invite no longer works. Ask for a new one.'),
+  }[word]
+}
+const outside = (more) => state.hello?.door?.name && h('a', { class: 'big outside', href: `/api/outside/start?for=in&app=${app}${more || ''}` }, t('Sign in with {name}', state.hello.door))
+
+export function signIn(root) {
+  const d = state.hello?.door || {}, word = location.hash.match(/^#\/outside\/([\w-]+)/)?.[1]
+  if (word) history.replaceState(null, '', location.pathname)
+  const said = word && outsideWords(word)
+  const name = app === 'calendar' ? 'Our Calendar' : 'VA Family Tracker'
+  const invited = link(t('Got an invite?'), () => paste(root))
+  if (d.passwords === false) return fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('img', { src: app === 'calendar' ? '/icons/calendar-192.png' : '/icons/family-192.png', alt: '', width: 84, height: 84 }), h('h1', {}, name), said && h('p', { class: 'problem', role: 'alert' }, said), outside(), h('div', { class: 'door-links' }, invited))))
+  door(root, name, said || null, [email(), { name: 'password', label: t('Password'), type: 'password', auto: 'current-password' }], t('Sign in'), (v) => api('POST', 'sign-in', v),
+    { below: h('div', { class: 'door-below' }, outside(), h('div', { class: 'door-links' }, link(t('Forgot the password?'), () => forgot(root)), invited, d.join !== false && link(t('Ask to join'), () => join(root)))) })
+}
 
 function forgot(root) {
   if (!state.hello?.mail) return said(root, t('Forgot the password?'), t('This app can’t send e-mails. A parent can make you a link for a new password: Family, your name, “New password”.'))()
@@ -63,7 +81,9 @@ export async function invite(root, token) {
     fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('h1', {}, t('This link does not work')), h('p', {}, e.message), h('a', { class: 'big', href: '/' }, t('Go to the app')))))
     return
   }
+  if (state.hello?.door?.passwords === false && !who.email) return fill(root, h('div', { class: 'door' }, h('div', { class: 'card' }, h('h1', {}, t('Welcome, {name}', who)), h('p', {}, t('You were invited to {family}.', { family: who.family_name })), outside('&invite=' + encodeURIComponent(token)))))
   const until = who.until ? new Date(who.until).toLocaleString(lang.locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : ''
   door(root, who.email ? t('Hello {name}, choose a new password', who) : t('Welcome, {name}', who), who.email ? null : (who.by ? t('{by} invites you to {family}.', { by: who.by, family: who.family_name }) : t('You were invited to {family}.', { family: who.family_name })) + ' ' + t('You will share the calendar, tasks, shopping, meals and contacts. The invite works until {until}.', { until }),
-    [email(who.email ? { value: who.email, fixed: true } : {}), ...twice()], who.email ? t('Save the password') : t('Join the family'), checked((v) => api('POST', 'invite/' + encodeURIComponent(token), v)))
+    [email(who.email ? { value: who.email, fixed: true } : {}), ...twice()], who.email ? t('Save the password') : t('Join the family'), checked((v) => api('POST', 'invite/' + encodeURIComponent(token), v)),
+    { below: !who.email && outside('&invite=' + encodeURIComponent(token)) })
 }

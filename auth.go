@@ -196,6 +196,16 @@ func (s *server) handleHello(w http.ResponseWriter, r *http.Request, me *person)
 	var unread int
 	_ = s.db.QueryRow("SELECT count(*) FROM news WHERE person=? AND read=0", me.ID).Scan(&unread)
 	out["news"] = unread
+	connected := []string{}
+	if rows, err := s.db.Query("SELECT kind FROM connections"); err == nil {
+		for kind := ""; rows.Next(); {
+			if rows.Scan(&kind) == nil {
+				connected = append(connected, kind)
+			}
+		}
+		rows.Close()
+	}
+	out["connected"] = connected
 	out["helper"], out["door"] = s.helperOn(), doorOptions()
 	var hash, outside string
 	_ = s.db.QueryRow("SELECT hash,outside FROM logins WHERE person=?", me.ID).Scan(&hash, &outside)
@@ -506,6 +516,9 @@ func (s *server) handleInviteAccept(w http.ResponseWriter, r *http.Request, _ *p
 	var in struct{ Email, Password string }
 	if err := readJSON(r, &in); err != nil {
 		return err
+	}
+	if !passwordsOn() {
+		return bad("Passwords are turned off here. Use the other button.")
 	}
 	if err := checkPassword(in.Password); err != nil {
 		return err

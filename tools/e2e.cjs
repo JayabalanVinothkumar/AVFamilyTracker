@@ -37,6 +37,21 @@ const must = (v, text) => { if (!v) throw new Error(text) }
     must(link.includes('/invite/#'), link)
     await button(sheet(one), 'Close').click()
   })
+  await step('the wall display ticks a task and takes it back', async () => {
+    await go(one, 'tasks'); await one.getByPlaceholder('Add a task').fill('Water the plants'); await one.keyboard.press('Enter')
+    await go(one, 'wall'); await one.locator('.wall-tick', { hasText: 'Water the plants' }).click()
+    await button(one, 'Undo').click(); await one.locator('.wall-tick', { hasText: 'Water the plants' }).waitFor()
+    await one.getByRole('link', { name: 'Close the wall display' }).click(); await one.locator('.windows').waitFor()
+    await go(one, 'tasks'); await one.getByRole('checkbox', { name: 'Done: Water the plants' }).click(); await button(one, 'Undo').waitFor(); await one.locator('.toast').waitFor({ state: 'detached', timeout: 8000 })
+  })
+  await step('a display link shows the day without signing in, until it is deleted', async () => {
+    await go(one, 'connections'); await one.getByText('New display link').click(); await sheet(one).getByLabel('Name', { exact: true }).fill('Kitchen'); await button(sheet(one), 'Make the link').click()
+    await sheet(one).getByText('What it shows').waitFor()
+    const address = await sheet(one).locator('input[readonly]').inputValue(), c = await browser.newContext(), p = await c.newPage()
+    await p.goto(address); await p.getByRole('heading', { name: 'Today' }).waitFor()
+    await button(sheet(one), 'Delete').click(); await button(sheet(one).last(), 'Delete').click(); await one.locator('.row', { hasText: 'Kitchen' }).waitFor({ state: 'detached' })
+    must((await p.goto(address)).status() === 404, 'the deleted link still works'); await c.close()
+  })
   const c2 = await phone(), two = await c2.newPage()
   watch(two, 'two')
   await step('join on a second phone', async () => {

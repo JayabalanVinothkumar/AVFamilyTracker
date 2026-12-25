@@ -2,6 +2,7 @@ import { h, fill, icon, D, api, app, state, me, isParent, need, rows, save, remo
 import { t, tn, lang, languages, useLanguage } from './texts.js'
 import { form, ask, choose, sheet, toast, fail, section, segments, face, sendPicture } from './ui.js'
 import { copy, editPerson } from './around.js'
+import { helperSettings } from './helper.js'
 
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
 const row = (name, label, detail, run) => h('button', { type: 'button', class: 'row', onclick: async () => { try { await run() } catch (e) { fail(e) } } }, icon(name), h('span', { class: 'grow' }, h('b', {}, label), detail && h('small', {}, detail)))
@@ -95,7 +96,8 @@ export default async function settings(page) {
         if (what === 'new') photo.click()
         if (what === 'none') setPhoto('').catch(fail)
       } }, t('Photo'))),
-      row('gear', t('Change the password'), null, () => form(t('Change the password'), [{ name: 'old', label: t('Current password'), input: 'password', auto: 'current-password', need: true }, { name: 'new', label: t('New password'), input: 'password', auto: 'new-password', need: true, hint: t('At least 10 characters. Your other devices are signed out.') }], {}, { save: async (v) => { await api('POST', 'password', v); toast(t('The password was changed.')) } })),
+      row('gear', state.hello.has_password === false ? t('Set a password') : t('Change the password'), null, () => form(state.hello.has_password === false ? t('Set a password') : t('Change the password'), [state.hello.has_password !== false && { name: 'old', label: t('Current password'), input: 'password', auto: 'current-password', need: true }, { name: 'new', label: t('New password'), input: 'password', auto: 'new-password', need: true, hint: t('At least 10 characters. Your other devices are signed out.') }], {}, { save: async (v) => { await api('POST', 'password', v); toast(t('The password was changed.')) } })),
+      state.hello.door?.name && (state.hello.linked ? row('link', t('Unlink {name}', state.hello.door), t('You then sign in with your password only'), async () => { if (!await ask(t('Unlink {name}?', state.hello.door), null, t('Unlink'))) return; await api('DELETE', 'outside'); toast(t('Unlinked')); announce('hello') }) : h('a', { class: 'row', href: '/api/outside/start?for=link&app=' + app }, icon('link'), h('span', { class: 'grow' }, h('b', {}, t('Link {name}', state.hello.door)), h('small', {}, t('Then you can sign in with it too'))))),
       row('left', t('Sign out'), null, () => leave('sign-out')),
       row('close', t('Sign out everywhere'), t('On all your phones and computers'), async () => { if (await ask(t('Sign out everywhere?'), null, t('Sign out'))) await leave('sign-out-everywhere') }),
       app === 'family' && row('trash', t('Leave the family'), t('Your sign-in is deleted, what you wrote stays'), async () => { if (!await ask(t('Leave the family?'), t('Your account is deleted. The calendar, tasks and everything else stay with the family. To come back you need a new invite.'), t('Leave'))) return; await api('DELETE', `people/${me().id}/login`); localStorage.removeItem('hello'); await forget(); location.reload() })))
@@ -120,6 +122,8 @@ export default async function settings(page) {
       row('wallet', t('Currency'), currencyName(currency()), () => form(t('Currency'), [{ name: 'currency', type: 'pick', menu: true, label: t('Currency'), options: currencies.map((c) => [c, currencyName(c)]), hint: t('Amounts are not converted, only the sign changes.') }], { currency: currency() }, { save: change })),
       row('clock', t('Time zone'), D.zone.replace(/_/g, ' '), () => form(t('Time zone'), [{ name: 'zone', type: 'pick', menu: true, label: t('Time zone'), options: zones().map((z) => [z, z.replace(/_/g, ' ')]), hint: t('Reminders and calendar links follow it. This device is in {zone}.', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }], { zone: D.zone }, { save: change })),
       row('filter', t('Parts of the app'), hiddenNames() || t('Everything is shown'), () => form(t('Parts of the app'), partFields(), partValues(), { save: (v) => change({ hidden: Object.keys(v).filter((k) => !v[k]) }) })),
+      shows('connections') && h('a', { class: 'row', href: '#/connections' }, icon('link'), h('span', { class: 'grow' }, h('b', {}, t('Connections')), h('small', {}, t('Other apps, display links and access keys')))),
+      shows('helper') && row('wand', t('AI helper'), state.hello.helper ? t('Turned on') : t('Makes entries from a sentence. Off until you set it up.'), () => helperSettings()),
       restore, row('up', t('Import an export of this app'), t('Adds what is missing here'), () => restore.click()),
       h('div', { class: 'row' }, icon('clock'), h('span', { class: 'grow' }, h('b', {}, t('Nightly backup')), h('small', { class: b.problem ? 'late' : '' }, b.problem || (b.last ? t('Last on {day}. {n} kept, 30 days at most.', { day: D.short(b.last), n: b.count }) : t('The first one runs tonight.'))))),
       h('a', { class: 'row', href: '/api/backup', download: '' }, icon('save'), h('span', { class: 'grow' }, h('b', {}, t('Download a backup')), h('small', {}, t('Keep one outside the server from time to time.')))),
@@ -138,7 +142,7 @@ const currencies = ['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD', 'JPY', 'CNY', 'INR
 const currencyName = (c) => { try { const n = new Intl.DisplayNames(lang.locale, { type: 'currency' }).of(c); return n[0].toUpperCase() + n.slice(1) } catch { return c } }
 const zones = () => { const all = Intl.supportedValuesOf?.('timeZone') || ['Europe/Berlin', 'Europe/London', 'Asia/Kolkata', 'America/New_York']; return [...new Set([D.zone, ...all])].sort() }
 const weekNames = () => [0, 1, 2, 3, 4, 5, 6].map((i) => [i, D.fmt(D.add('2026-12-21', i), { weekday: 'long' })])
-const parts = () => [['budget', t('Budget')], ['pocket', t('Pocket money')], ['meals', t('Meals')], ['recipes', t('Recipes')], ['pantry', t('Pantry')], ['week', t('Week plan')], ['notes', t('Notes and posts')]]
+const parts = () => [['budget', t('Budget')], ['pocket', t('Pocket money')], ['meals', t('Meals')], ['recipes', t('Recipes')], ['pantry', t('Pantry')], ['week', t('Week plan')], ['notes', t('Notes and posts')], ['wall', t('Wall display')], ['connections', t('Connections')], ['helper', t('AI helper')]]
 const partFields = () => parts().map(([name, label]) => ({ name, type: 'yes', label }))
 const partValues = () => Object.fromEntries(parts().map(([k]) => [k, shows(k)]))
 const hiddenNames = () => { const l = parts().filter(([k]) => !shows(k)).map(([, n]) => n); return l.length ? t('Hidden: {names}', { names: l.join(', ') }) : '' }

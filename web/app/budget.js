@@ -160,7 +160,7 @@ function moneyFields(b) {
 }
 
 // The account used last is the best guess for the next booking.
-const lastAccount = () => { const id = keep('last-account'); return id === '' || rows('accounts').some((a) => a.id === id && !a.closed) ? id : rows('accounts').find((a) => !a.closed)?.id || '' }
+export const lastAccount = () => { const id = keep('last-account'); return id === '' || rows('accounts').some((a) => a.id === id && !a.closed) ? id : rows('accounts').find((a) => !a.closed)?.id || '' }
 const inCalendar = (b) => shows('calendar') && !b.event && { name: 'calendar', type: 'yes', label: t('Show in the calendar'), hint: t('As a whole-day event with the same dates. The two stay linked.') }
 async function saveMoney(kind, id, { calendar, ...v }) {
   const made = await save(kind, id, v)

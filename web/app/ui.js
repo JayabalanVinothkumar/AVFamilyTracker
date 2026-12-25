@@ -176,6 +176,11 @@ const types = {
     draw()
     return { el: labelled(f, box, true), read: () => [...on].sort() }
   },
+  // Several from a list.
+  ticks(f, v) {
+    const on = new Set(v || [])
+    return { el: h('fieldset', { class: 'field wide ticks' }, h('legend', {}, f.label), f.options.map(([k, text]) => h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: on.has(k), onchange: (e) => (e.target.checked ? on.add(k) : on.delete(k)) }), h('span', {}, text))), f.hint && h('small', { class: 'hint' }, f.hint)), read: () => [...on] }
+  },
   only(f) { return { el: f.el, read: () => undefined } },
 }
 
@@ -250,7 +255,7 @@ function repeatField(f, v) {
 
 let counter = 0
 /** Shows a form in a sheet. save(values) may throw to keep the sheet open. */
-export function form(title, fields, values, { save, remove, label, locked } = {}) {
+export function form(title, fields, values, { save, remove, label, locked, removeLabel } = {}) {
   const parts = []
   return sheet(title, (body, close, dialog) => {
     const grid = h('div', { class: 'fields' })
@@ -279,7 +284,7 @@ export function form(title, fields, values, { save, remove, label, locked } = {}
       parts.push([f, p])
       grid.append(p.el)
     }
-    if (!locked) el.append(h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'big' }, label || t('Save')), remove && h('button', { type: 'button', class: 'big quiet red', onclick: async () => { try { if (await remove() !== false) close() } catch (err) { fail(err) } } }, icon('trash'), t('Delete'))))
+    if (!locked) el.append(h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'big' }, label || t('Save')), remove && h('button', { type: 'button', class: 'big quiet red', onclick: async () => { try { if (await remove() !== false) close() } catch (err) { fail(err) } } }, removeLabel ? '' : icon('trash'), removeLabel || t('Delete'))))
     body.append(el)
   })
 }

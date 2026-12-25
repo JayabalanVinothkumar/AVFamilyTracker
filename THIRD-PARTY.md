@@ -286,3 +286,5 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+The weather on the wall display comes from Open-Meteo (https://open-meteo.com), whose data is under CC BY 4.0. Only the coordinates of the chosen town are sent. The connections to Mealie, Tandoor, Home Assistant, Grocy, Homebox, Nextcloud, Immich and Google Calendar talk to those apps over their public interfaces; no code of theirs is included.

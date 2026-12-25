@@ -1,7 +1,7 @@
 import { h, fill, icon, api, app, state, onChange, listen, wakeUp, flush, waitingCount, need, D, shows, isParent } from './base.js'
 import { t, tn, useLanguage, deviceLanguage } from './texts.js'
 import { toast, fail, sheet } from './ui.js'
-import { welcome, signIn, invite } from './door.js'
+import { welcome, signIn, invite, outsideWords } from './door.js'
 import home from './home.js'
 import calendar from './calendar.js'
 import tasks from './tasks.js'
@@ -11,6 +11,9 @@ import { meals, recipes, pantry } from './food.js'
 import { week, notes, posts, news, contacts, family } from './around.js'
 import pocket from './pocket.js'
 import settings, { guide } from './settings.js'
+import wall from './wall.js'
+import { connections, where, connected } from './connections.js'
+import { openHelper, helperOn } from './helper.js'
 
 const pages = {
   home: { title: 'Home', icon: 'home', view: home },
@@ -28,13 +31,16 @@ const pages = {
   contacts: { title: 'Contacts', icon: 'phone', view: contacts },
   family: { title: 'Family', icon: 'people', view: family },
   news: { title: 'Notifications', icon: 'bell', view: news },
+  wall: { title: 'Wall display', icon: 'screen', view: wall },
+  where: { title: 'Where is it?', icon: 'search', view: where },
+  connections: { title: 'Connections', icon: 'link', view: connections },
   settings: { title: 'Settings', icon: 'gear', view: settings },
   more: { title: 'More', icon: 'more', view: more },
 }
 // Parts the family can hide. Their pages, blocks and buttons disappear, their data stays.
-const canHide = ['budget', 'pocket', 'meals', 'recipes', 'pantry', 'week', 'notes']
+const canHide = ['budget', 'pocket', 'meals', 'recipes', 'pantry', 'week', 'notes', 'wall', 'connections']
 const partOf = (k) => pages[k].part || (canHide.includes(k) ? k : '')
-const visible = (k) => !partOf(k) || shows(partOf(k))
+const visible = (k) => (!partOf(k) || shows(partOf(k))) && (k !== 'connections' || isParent()) && (k !== 'where' || connected('homebox') && shows('connections'))
 const main4 = ['home', 'calendar', 'tasks', 'shopping']
 const solo = app === 'calendar' // the calendar on its own
 const root = document.getElementById('app')
@@ -54,14 +60,14 @@ function badges() {
 // opens a page with its form.
 function quickAdd() {
   const list = [['shopping', 'cart', t('Something to buy')], ['tasks', 'tasks', t('Task')], ['calendar', 'calendar', t('Event')], ['budget', 'wallet', t('Expense')], ['meals', 'meals', t('Meal')], ['recipes', 'recipe', t('Recipe')], ['week', 'week', t('Week plan entry')], ['posts', 'post', t('Post')], ['notes', 'note', t('Note')], ['family', 'people', t('Person')]]
-  sheet(t('What would you like to add?'), (body, close) => body.append(h('div', { class: 'tiles' }, list.filter(([k]) => visible(k) && (isParent() || !['budget', 'family'].includes(k))).map(([k, name, text]) => h('a', { class: 'tile', href: `#/${k}/new`, onclick: close }, icon(name), text)))))
+  sheet(t('What would you like to add?'), (body, close) => body.append(h('div', { class: 'tiles' }, helperOn() && h('button', { type: 'button', class: 'tile wide', onclick: () => { close(); openHelper() } }, icon('wand'), t('Say it in one sentence')), list.filter(([k]) => visible(k) && (isParent() || !['budget', 'family'].includes(k))).map(([k, name, text]) => h('a', { class: 'tile', href: `#/${k}/new`, onclick: close }, icon(name), text)))))
 }
 
 function shell() {
   const links = solo ? ['calendar', 'settings'] : Object.keys(pages).filter((k) => k !== 'more' && visible(k))
   const link = (k) => h('a', { href: '#/' + k, 'data-page': k }, icon(pages[k].icon), h('span', {}, t(pages[k].title)), k === 'news' && badge())
   fill(root,
-    h('nav', { class: 'side', 'aria-label': t('Pages') }, h('a', { class: 'brand', href: '#/' }, h('img', { src: solo ? '/icons/calendar-192.png' : '/icons/family-192.png', alt: '' }), h('span', {}, solo ? 'Our Calendar' : 'VA Family Tracker')), links.map(link)),
+    h('nav', { class: 'side', 'aria-label': t('Pages') }, h('a', { class: 'brand', href: '#/' }, h('img', { src: solo ? '/icons/calendar-192.png' : '/icons/family-192.png', alt: '' }), h('span', {}, solo ? 'Our Calendar' : 'VA Family Tracker')), links.map(link), helperOn() && h('button', { type: 'button', class: 'side-helper', onclick: openHelper, title: t('Ctrl + K') }, icon('wand'), h('span', {}, t('Helper')))),
     h('main', { id: 'main' }),
     !solo && h('nav', { class: 'tabs', 'aria-label': t('Pages') }, [...main4, 'more'].map(link)))
 }
@@ -77,7 +83,7 @@ async function show() {
   document.querySelectorAll('dialog[open]').forEach((d) => d.close())
   const title = h('h1', {}, t(p.title)), actions = h('div', { class: 'actions' }), body = h('div', { class: 'body' })
   const lead = main4.includes(key) || key === 'more' || solo && key === 'calendar' ? null : h('a', { class: 'round back', href: solo ? '#/calendar' : '#/more', 'aria-label': t('Back') }, icon('left'))
-  const head = h('header', { class: 'top' }, lead, title, actions)
+  const head = h('header', { class: 'top' }, lead, title, helperOn() && h('button', { type: 'button', class: 'round top-helper', 'aria-label': t('Helper: say it in one sentence'), onclick: openHelper }, icon('wand')), actions)
   const notice = h('div', { class: 'notice', role: 'status', hidden: true })
   const page = {
     params: params[0] === 'new' ? [] : params, isNew: params[0] === 'new', body, head, title, actions,
@@ -117,6 +123,16 @@ async function show() {
   }
 }
 
+// The menu changed. An open form is left alone until it is closed.
+let redrawing
+function redraw() {
+  clearTimeout(redrawing)
+  if (document.querySelector('dialog[open]')) { redrawing = setTimeout(redraw, 500); return }
+  shell()
+  show()
+  badges()
+}
+
 async function hello() {
   try {
     const r = await api('GET', 'hello')
@@ -146,20 +162,24 @@ async function start() {
   shell()
   badges()
   addEventListener('hashchange', show)
+  addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && helperOn() && !document.querySelector('dialog[open]')) { e.preventDefault(); openHelper() } })
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp() })
   addEventListener('online', flush)
   onChange(async (n) => {
     if (n === 'badge') badges()
-    if (n !== 'hello' && n !== 'news' && n !== 'all') return
-    const before = JSON.stringify([state.hello.family, state.hello.zone])
+    if (!['hello', 'news', 'all', 'connections'].includes(n)) return
+    const before = JSON.stringify([state.hello.family, state.hello.zone, state.hello.helper, state.hello.connected])
     try { state.hello = await hello() } catch { return }
     if (!state.hello.me) return location.reload()
     D.zone = state.hello.zone
     state.news = state.hello.news || 0
-    if (JSON.stringify([state.hello.family, state.hello.zone]) !== before) { shell(); show() }
+    if (JSON.stringify([state.hello.family, state.hello.zone, state.hello.helper, state.hello.connected]) !== before) redraw()
     badges()
   })
+  const word = location.hash.match(/^#\/outside\/([\w-]+)/)?.[1]
+  if (word) history.replaceState(null, '', location.pathname + '#/settings')
   await show()
+  if (word) toast(outsideWords(word) || '')
   listen()
   // A new day begins while the app is open.
   let day = D.today()

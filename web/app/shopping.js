@@ -2,6 +2,7 @@ import { h, fill, icon, rows, byId, need, load, save, remove, api, euro, state, 
 import { t, tn, lang } from './texts.js'
 import { form, sheet, ask, toast, fail, empty, editLabels } from './ui.js'
 import { products } from './products.js'
+import { connected } from './connections.js'
 
 // Every category knows its own words: what was put there before, and for the
 // ones a family starts with a list of common products.
@@ -108,6 +109,7 @@ export default async function shopping(page) {
   const itemRow = (i) => h('div', { class: 'row task buy' + (i.done ? ' done' : '') },
     h('button', { type: 'button', class: 'tick', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': t('In the basket: {name}', i), onclick: () => save('shopping_items', i.id, { done: !i.done }) }, icon('check')),
     h('button', { type: 'button', class: 'grow', onclick: () => (shop ? save('shopping_items', i.id, { done: !i.done }) : editItem(i)) }, h('b', {}, i.name), (i.notes || i.price > 0) && h('small', {}, [i.notes, i.price > 0 && euro(i.price)].filter(Boolean).join(', '))),
+    !shop && i.done && connected('homebox') && h('button', { type: 'button', class: 'round', 'aria-label': t('Add {name} to the inventory', i), title: t('Add to the inventory'), onclick: async () => { try { await api('POST', 'inventory', { name: i.name, quantity: parseFloat(i.amount) || 1 }); toast(t('{name} is in Homebox now.', i)) } catch (e) { fail(e) } } }, icon('pantry')),
     shop || i.done ? i.amount && h('span', { class: 'amount-tag' }, i.amount)
       : h('span', { class: 'count-up' }, i.amount && h('button', { type: 'button', 'aria-label': t('Less of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, -1) }) }, '−'), i.amount && h('span', {}, i.amount), h('button', { type: 'button', 'aria-label': t('More of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, 1) }) }, '+')))
   page.live(['shopping_items', 'shopping_lists', 'labels'], draw)
@@ -173,7 +175,7 @@ export function currentItems() {
   return to ? rows('shopping_items').filter((i) => i.list === to.id) : []
 }
 /** Puts ingredients on the current list. */
-export async function addToList(names, join = true) {
+export async function addToList(names, join = true, quiet = false) {
   await need('shopping_lists', 'shopping_items', 'labels')
   let to = byId('shopping_lists', current)
   if (!to || to.saved) to = rows('shopping_lists').find((l) => !l.saved) || await save('shopping_lists', null, { name: t('Groceries') })
@@ -182,5 +184,5 @@ export async function addToList(names, join = true) {
     if (!same) await save('shopping_items', null, { list: to.id, name, amount: amount || '', aisle: aisleFor(name) })
     else if (join && amount && amount !== same.amount) await save('shopping_items', same.id, { amount: [same.amount, amount].filter(Boolean).join(' + ') })
   }
-  toast(t('Added to “{name}”', to))
+  if (!quiet) toast(t('Added to “{name}”', to))
 }

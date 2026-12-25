@@ -15,6 +15,10 @@ Written from scratch. It shares no code with any other family app, and this bran
 | `family.go` | Family settings, points, labels, posts, requests to join, import and export |
 | `fetch.go` | Recipes from a web page, names of scanned barcodes |
 | `mail.go`, `secret.go` | E-mails for invites and forgotten passwords, encrypted settings |
+| `connect.go`, `connectors.go`, `google.go` | Connections to other apps |
+| `programs.go` | Access keys, the interface at `/api/v1`, calls to other programs |
+| `screens.go`, `words.go` | Display links, weather, texts the server writes |
+| `helper.go`, `outside.go` | AI helper, sign-in with one's own identity provider |
 | `clock.go`, `push.go` | Reminders and notifications |
 | `backup.go` | Nightly backups (30 days) and restore |
 | `web/` | The screens. All texts go through `t()`, see `web/app/texts.js` |
@@ -41,6 +45,7 @@ Written from scratch. It shares no code with any other family app, and this bran
     sudo ./install.sh                     # update, goes back by itself if it fails
     sudo vafamily setup-code              # first account
     sudo vafamily reset-password <e-mail>
+    sudo vafamily detach <e-mail>         # remove someone's outside sign-in
     sudo vafamily backup
 
 Backups are in `/var/lib/vafamily/backups`. To put one back:
@@ -48,3 +53,16 @@ Backups are in `/var/lib/vafamily/backups`. To put one back:
     sudo systemctl stop vafamily
     sudo vafamily restore /var/lib/vafamily/backups/family-<date>.db.gz
     sudo systemctl start vafamily
+
+## Settings in /etc/vafamily.env
+
+All are optional. Restart with `sudo systemctl restart vafamily` afterwards.
+
+| Setting | Meaning |
+|---|---|
+| `VA_SMTP_HOST`, `VA_SMTP_PORT`, `VA_SMTP_USER`, `VA_SMTP_PASSWORD`, `VA_SMTP_FROM` | Sending e-mails, see `mail.go` |
+| `VA_JOIN=0` | Strangers can't ask to join; invites still work |
+| `VA_PRIVATE_NETWORK=1` | Connections and the AI helper may call apps at home or on this server |
+| `VA_OIDC_ISSUER`, `VA_OIDC_ID`, `VA_OIDC_SECRET`, `VA_OIDC_NAME` | Sign-in with your own identity provider. Its return address is `<this app>/api/outside/back` |
+| `VA_OIDC_JOIN=1` | Strangers may ask to join that way |
+| `VA_PASSWORDS=0` | Only that sign-in, no passwords |

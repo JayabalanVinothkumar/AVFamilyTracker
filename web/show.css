@@ -3,8 +3,9 @@
 html, body { height: 100%; }
 body { background: #fff; color: #000; font: 20px/1.35 Georgia, "Times New Roman", serif; padding: 16px 20px; overflow: hidden; }
 body.small { font-size: 16px; } body.large { font-size: 26px; } body.huge { font-size: 34px; }
-header { display: flex; justify-content: space-between; align-items: baseline; height: 3em; border-bottom: 3px solid #000; }
-h1 { font-size: 1.7em; line-height: 1.2; }
+header { display: flex; justify-content: space-between; align-items: baseline; height: 3em; white-space: nowrap; gap: 1em; border-bottom: 3px solid #000; }
+h1 { font-size: 1.7em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) { h1 { font-size: 1.35em; } }
 header p { font-size: 1.1em; }
 /* Blocks that no longer fit start a new column outside the screen, so that
    whole blocks are left out and nothing is cut in the middle. */
