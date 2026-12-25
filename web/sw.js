@@ -8,8 +8,10 @@ self.addEventListener('install', (e) => {
 })
 
 self.addEventListener('activate', (e) => {
+  // Takes over from any earlier service worker at this address, including
+  // one of another app, and drops everything it saved.
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('shell-') && k !== SHELL) await caches.delete(k)
+    for (const k of await caches.keys()) if (k !== SHELL) await caches.delete(k)
     await self.clients.claim()
   })())
 })
