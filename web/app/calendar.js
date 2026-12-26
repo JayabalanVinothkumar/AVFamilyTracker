@@ -126,39 +126,24 @@ export async function editEvent(e, saveAs) {
     follow.start = start
     f.rule.part.redraw()
   }
-  // How long it takes, as one tap. The exact end, and everything else, is
-  // under "More options", which opens by itself when the event uses it.
-  const minutes = allDay ? 'day' : String((new Date(v.ends + 'Z') - new Date(v.starts + 'Z')) / 6e4)
-  const lengths = [['30', t('30 minutes')], ['60', t('1 hour')], ['120', t('2 hours')], ['day', t('All day')]]
-  const setLength = (k) => {
-    allDay = k === 'day'
-    flip()
-    if (isNew) f.rem.part.redraw(allDay ? [-540] : [30])
-    const d1 = f.d1.part.input.value
-    if (allDay) { if (f.d2.part.input.value < d1) f.d2.part.input.value = d1 }
-    else { const end = D.shift(`${d1}T${f.t1.part.input.value || clock}`, +k); f.d2.part.input.value = end.slice(0, 10); f.t2.part.input.value = end.slice(11) }
-    follow.start = `${d1}T${allDay ? '00:00' : f.t1.part.input.value || '00:00'}`
-  }
   const fields = [
-    { name: 'title', label: t('What?'), need: true, focus: isNew },
-    f.d1 = { name: 'd1', type: 'date', label: t('Day'), half: true, need: true }, f.t1 = { name: 't1', type: 'time', label: t('Time'), half: true, hidden: allDay, need: true },
-    f.len = { name: 'length', type: 'pick', label: t('How long'), options: lengths, changed: setLength },
+    { name: 'title', label: t('Title'), need: true, focus: isNew },
+    { name: 'all_day', type: 'yes', label: t('All day'), changed: (x) => { allDay = x; flip(); f.rem.part.redraw(isNew ? (x ? [-540] : [30]) : []) } },
+    f.d1 = { name: 'd1', type: 'date', label: t('Starts'), half: true, need: true }, f.t1 = { name: 't1', type: 'time', label: t('Time'), half: true, hidden: allDay, need: true },
+    f.d2 = { name: 'd2', type: 'date', label: t('Ends'), half: true, need: true }, f.t2 = { name: 't2', type: 'time', label: t('Time'), half: true, hidden: allDay, need: true, hint: zone ? t('Times are for {zone}.', { zone }) : null },
     { name: 'people', type: 'people', label: t('Who') },
-    f.d2 = { name: 'd2', type: 'date', label: t('Ends'), half: true, need: true, extra: true }, f.t2 = { name: 't2', type: 'time', label: t('Time'), half: true, hidden: allDay, need: true, extra: true, hint: zone ? t('Times are for {zone}.', { zone }) : null },
-    f.rule = { name: 'rule', type: 'repeat', label: t('Repeat'), start: () => f.d1.part?.input.value || v.starts.slice(0, 10), hidden: !!saveAs, extra: true },
-    f.rem = { name: 'reminders', type: 'reminders', label: t('Remind'), allDay: () => allDay, extra: true },
-    { name: 'place', label: t('Place'), extra: true }, { name: 'notes', type: 'long', label: t('Notes'), extra: true },
+    f.rule = { name: 'rule', type: 'repeat', label: t('Repeat'), start: () => f.d1.part?.input.value || v.starts.slice(0, 10), hidden: !!saveAs },
+    f.rem = { name: 'reminders', type: 'reminders', label: t('Remind'), allDay: () => allDay },
+    { name: 'place', label: t('Place') }, { name: 'notes', type: 'long', label: t('Notes') },
     ...(withMoney() && isParent() && !saveAs ? [
-      { name: 'costs', type: 'yes', label: t('Costs something'), extra: true, hint: t('Goes into the budget on the day of the event and moves with it.'), changed: (x) => { for (const k of ['amount', 'category', 'account']) f[k].part.el.hidden = !x } },
-      f.amount = { name: 'amount', type: 'money', label: t('Amount'), hidden: !cost, need: true, half: true, extra: true },
-      f.category = { name: 'category', type: 'pick', menu: true, label: t('Category'), half: true, hidden: !cost, extra: true, options: [['', t('No category')], ...rows('budget_categories').filter((c) => c.type === 'out').map((c) => [c.id, c.name])] },
-      f.account = { name: 'account', type: 'pick', menu: true, label: t('Account'), hidden: !cost, extra: true, options: [...rows('accounts').filter((a) => !a.closed).map((a) => [a.id, a.name]), ['', t('No account')]] }] : []),
+      { name: 'costs', type: 'yes', label: t('Costs something'), hint: t('Goes into the budget on the day of the event and moves with it.'), changed: (x) => { for (const k of ['amount', 'category', 'account']) f[k].part.el.hidden = !x } },
+      f.amount = { name: 'amount', type: 'money', label: t('Amount'), hidden: !cost, need: true, half: true },
+      f.category = { name: 'category', type: 'pick', menu: true, label: t('Category'), half: true, hidden: !cost, options: [['', t('No category')], ...rows('budget_categories').filter((c) => c.type === 'out').map((c) => [c.id, c.name])] },
+      f.account = { name: 'account', type: 'pick', menu: true, label: t('Account'), hidden: !cost, options: [...rows('accounts').filter((a) => !a.closed).map((a) => [a.id, a.name]), ['', t('No account')]] }] : []),
   ]
-  const used = !isNew && (v.rule || v.place || v.notes || cost || (allDay ? v.ends.slice(0, 10) > v.starts.slice(0, 10) : !lengths.some(([k]) => k === minutes)) || JSON.stringify(v.reminders || []) !== '[30]')
-  const dialog = form(isNew ? t('New event') : t('Edit event'), fields, { ...v, length: minutes, costs: !!cost, amount: cost?.amount, category: cost?.category || '', account: cost ? cost.account : undefined, d1: v.starts.slice(0, 10), t1: v.starts.slice(11) || clock, d2: v.ends.slice(0, 10), t2: v.ends.slice(11) || D.shift(`${day}T${clock}`, 60).slice(11) }, {
-    label: t('Save event'), save: async ({ d1, t1, d2, t2, costs, amount, category, account, length, ...o }) => {
-      if (!allDay && `${d2}T${t2}` <= `${d1}T${t1}`) throw new Error(t('The end is before the start.'))
-      const out = { ...o, all_day: allDay, starts: allDay ? d1 : `${d1}T${t1}`, ends: allDay ? d2 : `${d2}T${t2}`, zone: allDay ? '' : v.zone || '', color: v.color || '' }
+  form(isNew ? t('New event') : t('Edit event'), fields, { ...v, costs: !!cost, amount: cost?.amount, category: cost?.category || '', account: cost ? cost.account : undefined, d1: v.starts.slice(0, 10), t1: v.starts.slice(11) || clock, d2: v.ends.slice(0, 10), t2: v.ends.slice(11) || D.shift(`${day}T${clock}`, 60).slice(11) }, {
+    label: t('Save event'), save: async ({ d1, t1, d2, t2, costs, amount, category, account, ...o }) => {
+      const out = { ...o, starts: allDay ? d1 : `${d1}T${t1}`, ends: allDay ? d2 : `${d2}T${t2}`, zone: allDay ? '' : v.zone || '', color: v.color || '' }
       if (saveAs) await saveAs(out)
       else {
         // Without the row's id a second try after a failed cost would add the event twice.
@@ -170,15 +155,6 @@ export async function editEvent(e, saveAs) {
       toast(t('Saved'))
     },
   })
-  // The short form: a button opens the rest.
-  const grid = dialog?.querySelector?.('.fields') || document.querySelector('dialog[open] .fields')
-  if (grid) {
-    const more = h('button', { type: 'button', class: 'link more-options', 'aria-expanded': String(!!used), onclick: () => { const open = grid.classList.toggle('short') === false; more.setAttribute('aria-expanded', String(open)); more.textContent = open ? t('Fewer options') : t('More options') } }, used ? t('Fewer options') : t('More options'))
-    if (!used) grid.classList.add('short')
-    f.d2.part.el.before(more)
-    const sync = () => { const a = `${f.d1.part.input.value}T${f.t1.part.input.value}`, b = `${f.d2.part.input.value}T${f.t2.part.input.value}`; f.len.part.set(allDay ? 'day' : String((new Date(b + 'Z') - new Date(a + 'Z')) / 6e4)) }
-    f.d2.part.input.addEventListener('change', sync); f.t2.part.input.addEventListener('change', sync)
-  }
   follow.id = ''
   follow.start = `${v.starts.slice(0, 10)}T${allDay ? '00:00' : v.starts.slice(11)}`
   f.d1.part.input.addEventListener('change', follow)
@@ -216,7 +192,7 @@ export default async function calendar(page) {
   const range = () => {
     if (view === 'week') return [D.week(day), D.add(D.week(day), 6)]
     const first = day.slice(0, 7) + '-01', last = D.add(D.months(day, 1), -1)
-    if (view === 'list') return [day, D.add(D.months(day, 2), -1)]
+    if (view === 'list') return [first, D.add(D.months(day, 2), -1)]
     return [D.week(first), D.add(D.week(last), 6)]
   }
   const mine = (i) => !who || i.people.includes(who) || !i.people.length && i.kind === 'event'
@@ -239,7 +215,6 @@ export default async function calendar(page) {
       const n = list.length + due.length
       grid.append(h('button', { type: 'button', class: 'cell' + (d.slice(0, 7) !== day.slice(0, 7) ? ' other' : '') + (d === today ? ' is-today' : '') + (d === day ? ' is-day' : ''), 'aria-label': `${D.long(d)}, ${n}`, 'aria-pressed': String(d === day), onclick: () => { if (d.slice(0, 7) !== day.slice(0, 7)) return go(d); day = d; draw() }, ondblclick: () => editEvent({ day: d }) },
         h('span', { class: 'num' }, String(+d.slice(8))),
-        h('span', { class: 'dots', 'aria-hidden': 'true' }, list.slice(0, 3).map((i) => h('i', { css: { '--bar': bar(i) } })), list.length < 3 && due.length > 0 && h('i', { class: 'due' })),
         h('span', { class: 'chips' }, list.slice(0, 3).map((i) => h('span', { class: 'chip', css: { '--bar': bar(i) } }, !i.all_day && i.start.slice(0, 10) === d ? h('i', {}, i.start.slice(11)) : null, titleOf(i))), n > 3 ? h('span', { class: 'chip more' }, t('{n} more', { n: n - 3 })) : due.slice(0, 3 - list.length).map((x) => h('span', { class: 'chip due' }, x.title)))))
     }
     return [grid, h('div', { class: 'under' }, dayPart(day), comingUp(day))]

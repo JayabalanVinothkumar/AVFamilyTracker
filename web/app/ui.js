@@ -118,7 +118,7 @@ const types = {
       const box = h('div', { id: f.id, class: 'segments', role: 'group', 'aria-label': f.label })
       const draw = () => fill(box, f.options.map(([k, text]) => h('button', { type: 'button', 'aria-pressed': String(k === value), onclick: () => { value = k; draw(); f.changed?.(k) } }, text)))
       draw()
-      return { el: labelled(f, box, true), read: () => value, set: (k) => { value = k; draw() } }
+      return { el: labelled(f, box, true), read: () => value }
     }
     const el = h('select', { id: f.id, onchange: () => f.changed?.(el.value) }, f.options.map(([k, text]) => h('option', { value: k, selected: k === value }, text)))
     return { el: labelled(f, el), read: () => el.value }
@@ -305,7 +305,6 @@ export function form(title, fields, values, { save, remove, label, locked, remov
         p.el.addEventListener('input', () => { p.el.dataset.touched = '1'; if (p.el.querySelector('.field-problem')) try { check(f, p) } catch {} })
       }
       if (f.hidden) p.el.hidden = true
-      if (f.extra) p.el.classList.add('extra')
       f.part = p
       parts.push([f, p])
       grid.append(p.el)
