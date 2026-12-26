@@ -1,5 +1,5 @@
 import { h, fill, icon, D, api, rows, byId, need, save, remove, labels, isParent, keep } from './base.js'
-import { t, tn } from './texts.js'
+import { t, tn, lang } from './texts.js'
 import { form, sheet, toast, fail, empty, section, segments, partText, niceAmount, readPart, editLabels, undoable } from './ui.js'
 import { addToList, changeAmount, currentItems, pickItems } from './shopping.js'
 import { scan } from './scan.js'
@@ -12,11 +12,12 @@ const inOrder = (a, b) => slots().findIndex(([k]) => k === a.slot) - slots().fin
 const bare = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim()
 const stem = (w) => bare(w).replace(/(?<=...)(oes|es|en|s|n)$/, (e) => (e === 'oes' ? 'o' : ''))
 const same = (a, b) => stem(a) === stem(b)
-const atHome = (name) => rows('pantry').some((p) => same(p.name, name) || same(p.name, name.split(',')[0]))
-const scaled = (r, serves) => (r.ingredients || []).map((p) => ({ ...p, amount: p.amount && serves && r.serves ? (p.amount * serves) / r.serves : p.amount }))
+export { same as sameFood }
+export const atHome = (name) => rows('pantry').some((p) => same(p.name, name) || same(p.name, name.split(',')[0]))
+export const scaled = (r, serves) => (r.ingredients || []).map((p) => ({ ...p, amount: p.amount && serves && r.serves ? (p.amount * serves) / r.serves : p.amount }))
 
 // Adds up equal ingredients of several recipes.
-function together(list) {
+export function together(list) {
   const out = []
   for (const p of list) {
     const had = out.find((o) => same(o.name, p.name) && (o.unit || '') === (p.unit || '') && !!o.amount === !!p.amount)
@@ -39,7 +40,8 @@ async function buy(title, parts) {
 // ---- Meals ----
 
 let from = ''
-export async function meals(page) {
+/** The plan of one or more weeks. One day is in planner.js. */
+export async function mealWeek(page) {
   await need('meals', 'recipes', 'pantry')
   let weeks = keep('meal-weeks') || 1
   from = from && from >= D.add(D.today(), -400) ? D.week(from) : D.week(D.today())
@@ -48,6 +50,7 @@ export async function meals(page) {
   const move = (n) => { from = D.add(from, n); draw() }
   const now = h('button', { type: 'button', class: 'today', onclick: () => { from = D.week(D.today()); draw() } }, t('This week'))
   fill(page.actions, h('button', { type: 'button', class: 'round wide-only', 'aria-label': t('Print'), onclick: () => print() }, icon('print')), now, h('button', { type: 'button', class: 'round', 'aria-label': t('Earlier'), onclick: () => move(-7) }, icon('left')), h('button', { type: 'button', class: 'round', 'aria-label': t('Later'), onclick: () => move(7) }, icon('right')))
+  page.head.querySelector('.back')?.setAttribute('href', '#/meals')
   const last = () => D.add(from, weeks * 7 - 1)
   const shown = () => rows('meals').filter((m) => m.date >= from && m.date <= last())
   page.plus(t('Plan a meal'), () => editMeal({ date: D.today() >= from && D.today() <= last() ? D.today() : from }))
@@ -81,7 +84,7 @@ export async function meals(page) {
     recipesAside()
     fill(area, Array.from({ length: weeks }, (_, w) => [weeks > 1 && h('h2', { class: 'week-name' }, `${D.short(D.add(from, w * 7))} – ${D.short(D.add(from, w * 7 + 6))}`), h('div', { class: 'meal-week' }, [0, 1, 2, 3, 4, 5, 6].map((n) => {
       const d = D.add(from, w * 7 + n), list = all.filter((m) => m.date === d).sort(inOrder)
-      return target(h('section', { class: 'meal-day' + (d === D.today() ? ' is-today' : '') }, h('h3', {}, D.fmt(d, { weekday: 'long' }), h('small', {}, D.fmt(d, { day: 'numeric', month: 'short' }))),
+      return target(h('section', { class: 'meal-day' + (d === D.today() ? ' is-today' : '') }, h('h3', {}, h('a', { href: '#/meals/' + d }, D.fmt(d, { weekday: 'long' }), h('small', {}, D.fmt(d, { day: 'numeric', month: 'short' })))),
         h('div', { class: 'list' }, list.map((m) => { const r = byId('recipes', m.recipe); return target(h('div', { class: 'row', draggable: 'true', ondragstart: drag('meal/' + m.id) }, r?.picture ? picture(r, 'thumb') : null, h('button', { type: 'button', class: 'grow', onclick: () => editMeal(m) }, h('small', {}, slotName(m.slot)), h('b', {}, m.title), m.notes && h('small', {}, m.notes)), r && h('button', { type: 'button', class: 'round', 'aria-label': t('Open the recipe'), onclick: () => showRecipe(r, m.serves) }, icon('recipe'))), d, m.slot) }),
           h('button', { type: 'button', class: 'row add', onclick: () => editMeal({ date: d }) }, icon('plus'), t('Add')))), d)
     }))]))
@@ -124,7 +127,7 @@ export function editMeal(m) {
       const r = names.find((x) => x.title.toLowerCase() === v.title.toLowerCase())
       const out = { ...v, recipe: r ? r.id : '' }
       if (!m.id) return save('meals', null, { ...out, date, slot })
-      await save('meals', m.id, out)
+      await save('meals', m.id, { ...out, ...(out.recipe !== m.recipe && { listed: false }) })
       await moveMeal(m, date, slot)
     },
     remove: m.id ? () => undoable('meals', m) : null })
@@ -142,8 +145,8 @@ function matching(find) {
 // A picture that can't be loaded gives way to the drawing.
 const noPicture = () => h('span', { class: 'no-picture' }, icon('meals'))
 function picture(r, cls = '') {
-  if (!r.picture) return cls ? null : noPicture()
-  const img = h('img', { class: cls, src: '/api/pictures/' + r.picture, alt: '', loading: 'lazy', onerror: () => img.replaceWith(cls === 'thumb' || !cls ? noPicture() : '') })
+  if (!r.picture && !r.photo) return cls ? null : noPicture()
+  const img = h('img', { class: cls, src: r.picture ? '/api/pictures/' + r.picture : r.photo, alt: '', loading: 'lazy', onerror: () => img.replaceWith(cls === 'thumb' || !cls ? noPicture() : '') })
   return img
 }
 
@@ -184,6 +187,7 @@ function fetchRecipe() {
   } })
 }
 
+/** Shows a recipe. An idea that nobody picked yet has no id and can only be read. */
 export function showRecipe(r, serves) {
   let n = serves || r.serves || 0
   sheet(r.title, (body, close) => {
@@ -196,9 +200,10 @@ export function showRecipe(r, serves) {
     const facts = [levels().find(([k]) => r.difficulty === k)?.[1], r.prep > 0 && t('{n} minutes to prepare', { n: r.prep }), r.cook > 0 && t('{n} minutes to cook', { n: r.cook })].filter(Boolean)
     body.append(...[picture(r, 'hero'), r.about && h('p', { class: 'notes' }, r.about),
       facts.length > 0 && h('p', { class: 'fact' }, icon('clock'), facts.join(', ')),
+      r.kcal > 0 && h('p', { class: 'fact' }, icon('meals'), t('{sum} for one person, estimated', { sum: [r.kcal.toLocaleString(lang.locale) + ' kcal', r.protein > 0 && t('{n} g protein', { n: r.protein })].filter(Boolean).join(', ') })),
       r.serves > 0 && h('div', { class: 'stepper' }, h('button', { type: 'button', class: 'round', 'aria-label': t('Fewer people'), onclick: () => step(-1) }, '−'), people, h('button', { type: 'button', class: 'round', 'aria-label': t('More people'), onclick: () => step(1) }, '+')),
       r.ingredients.length > 0 && parts, steps.length > 0 && h('ol', { class: 'steps' }, steps.map((s) => h('li', {}, s))), r.notes && h('p', { class: 'notes' }, r.notes), r.link && h('a', { class: 'fact', href: r.link, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), new URL(r.link).hostname),
-      h('div', { class: 'buttons' }, r.ingredients.length > 0 && h('button', { type: 'button', class: 'big', onclick: () => { close(); need('pantry').then(() => buy(t('What is missing?'), scaled(r, n))).catch(fail) } }, icon('cart'), t('Buy ingredients')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); need('meals').then(() => editMeal({ date: D.today(), title: r.title, serves: n })) } }, icon('meals'), t('Plan')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); editRecipe(r) } }, t('Edit')),
+      r.id && h('div', { class: 'buttons' }, r.ingredients.length > 0 && h('button', { type: 'button', class: 'big', onclick: () => { close(); need('pantry').then(() => buy(t('What is missing?'), scaled(r, n))).catch(fail) } }, icon('cart'), t('Buy ingredients')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); need('meals').then(() => editMeal({ date: D.today(), title: r.title, serves: n })) } }, icon('meals'), t('Plan')), h('button', { type: 'button', class: 'big quiet', onclick: () => { close(); editRecipe(r) } }, t('Edit')),
         helperOn() && h('button', { type: 'button', class: 'big quiet', onclick: async (e) => {
           const b = e.currentTarget
           b.disabled = true
@@ -214,6 +219,7 @@ export async function editRecipe(r, above) {
     { name: 'title', label: t('Name'), need: true, focus: !r.id && !r.title }, { name: 'picture', type: 'picture' }, { name: 'about', type: 'long', rows: 2, label: t('Description') },
     { name: 'category', type: 'pick', menu: true, half: true, label: t('Category'), options: labels('recipes').map((l) => [l.id, l.name]) }, { name: 'difficulty', type: 'pick', menu: true, half: true, label: t('Difficulty'), options: levels() },
     { name: 'serves', type: 'number', label: t('For how many people'), max: 99 }, { name: 'prep', type: 'number', label: t('Minutes to prepare'), half: true, max: 6000 }, { name: 'cook', type: 'number', label: t('Minutes to cook'), half: true, max: 6000 },
+    { name: 'kcal', type: 'number', label: t('Calories for one person'), half: true, max: 9999 }, { name: 'protein', type: 'number', label: t('Protein (g)'), half: true, max: 999 }, { name: 'carbs', type: 'number', label: t('Carbs (g)'), half: true, max: 999 }, { name: 'fat', type: 'number', label: t('Fat (g)'), half: true, max: 999 },
     { name: 'ingredients', type: 'parts', label: t('Ingredients, one on each line'), placeholder: '200 g flour\n2 eggs\n½ tsp salt' }, { name: 'steps', type: 'long', rows: 8, label: t('Steps, one on each line') },
     { name: 'tagtext', label: t('Tags, separated by commas'), placeholder: t('quick, vegetarian') }, { name: 'link', label: t('Link'), input: 'url' }, { name: 'favourite', type: 'yes', label: t('Favourite') }, { name: 'notes', type: 'long', label: t('Notes') }],
   { serves: 4, category: labels('recipes')[1]?.id, ...r, tagtext: (r.tags || []).join(', ') }, {

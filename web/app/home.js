@@ -128,7 +128,7 @@ function todo() {
 function supper(today) {
   const list = rows('meals').filter((m) => m.date === today), all = slots()
   list.sort((a, b) => all.findIndex(([k]) => k === a.slot) - all.findIndex(([k]) => k === b.slot))
-  return section(t('Meals today'), h('a', { class: 'link', href: '#/meals' }, t('This week')), list.length ? h('div', { class: 'list' }, list.map((m) => { const r = rows('recipes').find((x) => x.id === m.recipe); return h(r ? 'button' : 'div', { type: r ? 'button' : null, class: 'row', onclick: r ? () => showRecipe(r, m.serves) : null }, h('span', { class: 'time' }, all.find(([k]) => k === m.slot)[1]), h('span', { class: 'grow' }, h('b', {}, m.title), m.notes && h('small', {}, m.notes)), r && icon('recipe')) })) : h('p', { class: 'calm' }, t('Nothing planned to eat yet.')))
+  return section(t('Meals today'), h('a', { class: 'link', href: '#/meals' }, t('Meal plan')), list.length ? h('div', { class: 'list' }, list.map((m) => { const r = rows('recipes').find((x) => x.id === m.recipe); return h(r ? 'button' : 'div', { type: r ? 'button' : null, class: 'row', onclick: r ? () => showRecipe(r, m.serves) : null }, h('span', { class: 'time' }, all.find(([k]) => k === m.slot)[1]), h('span', { class: 'grow' }, h('b', {}, m.title), m.notes && h('small', {}, m.notes)), r && icon('recipe')) })) : h('p', { class: 'calm' }, t('Nothing planned to eat yet.')))
 }
 
 function basket() {

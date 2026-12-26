@@ -349,7 +349,7 @@ func TestRecipesAndBarcodes(t *testing.T) {
 		switch {
 		case r.URL.Path == "/soup":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Write([]byte(`<html><script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Lentil &amp; tomato soup","recipeYield":["4","4 servings"],"prepTime":"PT15M","cookTime":"PT1H5M","keywords":"soup, quick","recipeIngredient":["200 g lentils","1&nbsp;onion"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"<b>Chop</b> it."},{"@type":"HowToStep","text":"Cook."}]}]}]}</script></html>`))
+			w.Write([]byte(`<html><script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Lentil &amp; tomato soup","recipeYield":["4","4 servings"],"prepTime":"PT15M","cookTime":"PT1H5M","keywords":"soup, quick","nutrition":{"calories":"320 kcal","proteinContent":"18 g"},"recipeIngredient":["200 g lentils","1&nbsp;onion"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"<b>Chop</b> it."},{"@type":"HowToStep","text":"Cook."}]}]}]}</script></html>`))
 		case strings.HasPrefix(r.URL.Path, "/api/v2/product/4000000000000"):
 			w.Write([]byte(`{"product":{"product_name":"Oats","brands":"Mill, Other","quantity":"500 g"}}`))
 		case r.URL.Path == "/plain":
@@ -362,7 +362,7 @@ func TestRecipesAndBarcodes(t *testing.T) {
 	defer h.Close()
 	f.s.foodFacts = h.URL
 	r := mum.ok("POST", "/api/recipes/fetch", map[string]any{"link": h.URL + "/soup"})
-	if r["title"] != "Lentil & tomato soup" || r["serves"] != 4.0 || r["cook"] != 65.0 || r["steps"] != "Chop it.\nCook." || r["parts"].([]any)[1] != "1 onion" {
+	if r["title"] != "Lentil & tomato soup" || r["serves"] != 4.0 || r["cook"] != 65.0 || r["kcal"] != 320.0 || r["protein"] != 18.0 || r["steps"] != "Chop it.\nCook." || r["parts"].([]any)[1] != "1 onion" {
 		t.Errorf("recipe: %v", r)
 	}
 	for _, p := range []string{"/plain", "/missing"} {

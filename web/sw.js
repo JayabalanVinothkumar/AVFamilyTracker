@@ -24,6 +24,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(url.pathname.startsWith('/api/pictures/') ? kept(e.request) : fresh(e))
     return
   }
+  if (url.pathname.startsWith('/food/')) return e.respondWith(kept(e.request))
   let page = url.pathname
   if (e.request.mode === 'navigate') page = page.startsWith('/calendar') && !page.startsWith('/calendar-link') ? '/calendar' : page.startsWith('/calendar-link') ? null : '/'
   if (page && FILES.includes(page)) e.respondWith(caches.open(SHELL).then((c) => c.match(page)).then((r) => r || fetch(e.request)))

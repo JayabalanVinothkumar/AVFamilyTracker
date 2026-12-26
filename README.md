@@ -25,6 +25,7 @@ Written from scratch. It shares no code with any other family app, and this bran
 | `clock.go`, `push.go` | Reminders and notifications |
 | `backup.go` | Nightly backups (30 days) and restore |
 | `web/` | The screens. All texts go through `t()`, see `web/app/texts.js` |
+| `web/app/planner.js`, `dishes.js` | The meal planner of one day: dish ideas, daily total, shopping, cooking. Pictures in `web/food/` |
 | `deploy/` | Installer, update with automatic way back, Caddy |
 
 ## Try it
