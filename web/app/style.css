@@ -427,3 +427,15 @@ button.grow { align-self: stretch; align-content: center; min-height: 44px; }
 .segments button .icon { width: 26px; height: 26px; }
 .segments:has(button > .icon) { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
 .pane .face.large { width: 54px; height: 54px; font-size: 1.5rem; }
+
+/* ---- Calendar on a phone: a small month with dots, the chosen day right under it ---- */
+.fields.short .extra { display: none; }
+.more-options { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; }
+.dots { display: flex; justify-content: center; gap: 3px; min-height: 8px; padding-top: 2px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--bar, var(--soft)); }
+.dots i.due { background: none; box-shadow: inset 0 0 0 1.5px var(--soft); }
+@media (max-width: 699px) {
+  .cell { min-height: 50px; padding-block: 4px; } .cell .chips { display: none; }
+  .under .part:first-child { padding-top: 16px; }
+}
+@media (min-width: 700px) { .dots { display: none; } }

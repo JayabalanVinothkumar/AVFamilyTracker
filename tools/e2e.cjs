@@ -68,11 +68,11 @@ const must = (v, text) => { if (!v) throw new Error(text) }
   await step('a weekly event, then one date moved', async () => {
     await go(one, 'calendar'); await button(one, 'New event').click()
     const s = sheet(one), day = one.locator('.under .part').first()
-    await s.getByLabel('Title', { exact: true }).fill('Choir'); await s.getByLabel('Starts', { exact: true }).fill('2027-02-01'); await s.getByLabel('Time', { exact: true }).first().fill('18:00')
+    await s.getByLabel('What?', { exact: true }).fill('Choir'); await s.getByLabel('Day', { exact: true }).fill('2027-02-01'); await s.getByLabel('Time', { exact: true }).first().fill('18:00'); await button(s, 'More options').click()
     must(await s.getByLabel('Ends', { exact: true }).inputValue() === '2027-02-01' && await s.getByLabel('Time', { exact: true }).last().inputValue() === '19:00', 'the end did not follow the start')
     await s.getByLabel('Repeat', { exact: true }).selectOption('WEEKLY'); await s.getByRole('button', { name: 'Ravi' }).click(); await button(s, 'Save event').click()
     await go(one, 'calendar/2027-02-08'); await day.locator('.item', { hasText: 'Choir' }).click(); await button(sheet(one), 'Edit').click()
-    await sheet(one).getByText('Only 8 Feb').click(); await sheet(one).getByLabel('Title', { exact: true }).fill('Choir concert'); await button(sheet(one), 'Save event').click()
+    await sheet(one).getByText('Only 8 Feb').click(); await sheet(one).getByLabel('What?', { exact: true }).fill('Choir concert'); await button(sheet(one), 'Save event').click()
     await day.locator('.item', { hasText: 'Choir concert' }).waitFor()
     await one.locator('.cell[aria-label*="15 February"]').click(); await day.locator('.item', { hasText: 'Choir' }).waitFor()
     must(!(await day.locator('.item').innerText()).includes('concert'), 'the change reached other dates')
