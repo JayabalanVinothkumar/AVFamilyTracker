@@ -223,7 +223,7 @@ button.grow { align-self: stretch; align-content: center; min-height: 44px; }
 /* ---- Food ---- */
 .meal-week { display: grid; gap: 14px; padding-top: 16px; }
 .meal-day h3, .plan-day h3 { font: 700 1.12rem/1.2 var(--display); padding: 0 4px 4px; display: flex; gap: 8px; align-items: baseline; }
-.meal-day h3 small { font-family: system-ui, sans-serif; font-weight: 400; }
+.meal-day h3 a { display: flex; gap: 8px; align-items: baseline; min-height: 32px; } .meal-day h3 small { font-family: system-ui, sans-serif; font-weight: 400; }
 .meal-day.is-today h3, .plan-day.is-today h3 { color: var(--rose); }
 .row.add { min-height: 46px; color: var(--soft); font-size: .94rem; } .row.add .icon { width: 20px; height: 20px; }
 .thumb { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; }

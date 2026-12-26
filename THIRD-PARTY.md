@@ -6,6 +6,25 @@ The font Baloo Thambi 2 is under the SIL Open Font License, see web/fonts/OFL.tx
 
 Product names for scanned barcodes come from Open Food Facts (https://openfoodfacts.org), whose data is under the Open Database License. The app asks for one product at a time, only when someone scans a barcode it doesn't know yet, and sends nothing but the number.
 
+The pictures of ingredients in web/food are from "culinary-assets" by cosmintrica (https://github.com/cosmintrica/culinary-assets), dedicated to the public domain under CC0 1.0, and made smaller here. The figure in web/food/cook.svg is the app's own.
+
+The photos of dishes in web/food/dishes come from Wikimedia Commons, cut to a square and made smaller. Each keeps its own licence:
+
+| File | Photo by | Licence | Source |
+|---|---|---|---|
+| avocado-toast.webp | from Unsplash, before June 2017 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Avocado_Rose_Toast_(Unsplash).jpg |
+| berry-pancakes.webp | from Unsplash, before June 2017 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Pancakes_with_Berries_(Unsplash).jpg |
+| smoothie-bowl.webp | from Unsplash, before June 2017 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Galaxy_Smoothie_Bowl_(Unsplash).jpg |
+| mushroom-pasta.webp | from Unsplash, before June 2017 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Plate_of_Pasta_(Unsplash).jpg |
+| rainbow-salad.webp | from Unsplash, before June 2017 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Vegetable_Salad_(Unsplash).jpg |
+| masala-omelette.webp | SwingingUvula | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Masala_omelette.JPG |
+| chickpea-curry.webp | Simon Law | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Chana_masala.jpg |
+| butter-chicken.webp | Yuvraj Singh 97 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg |
+| paneer-butter-masala.webp | Charvi Kakwani | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Paneer_Makhani_Veggie.jpeg |
+| dal-tadka.webp | AugustineKajur | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Dal_Tadka-Delhi.jpg |
+| okra-masala.webp | Monali.mishra | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Bhindi_Masala.jpg |
+| khichdi.webp | Rpande | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Dall_Khichdi.jpg |
+
 ## github.com/dustin/go-humanize v1.1.0
 
 ```

@@ -176,7 +176,14 @@ func recipeFrom(page string) map[string]any {
 				break
 			}
 		}
-		return map[string]any{"title": clip(plain(r["name"]), 300), "about": clip(plain(r["description"]), 2000), "serves": min(serves, 99), "prep": prep, "cook": cook,
+		// The values for one portion, as "450 kcal" or "20 g".
+		facts, _ := r["nutrition"].(map[string]any)
+		value := func(name string, most int) int {
+			n, _ := strconv.Atoi(digits.FindString(str(facts[name])))
+			return min(n, most)
+		}
+		return map[string]any{"kcal": value("calories", 9999), "protein": value("proteinContent", 999), "carbs": value("carbohydrateContent", 999), "fat": value("fatContent", 999),
+			"title": clip(plain(r["name"]), 300), "about": clip(plain(r["description"]), 2000), "serves": min(serves, 99), "prep": prep, "cook": cook,
 			"parts": parts, "steps": clip(strings.Join(stepsOf(r["recipeInstructions"]), "\n"), 15000), "tags": tags, "picture_url": picture}
 	}
 	return nil

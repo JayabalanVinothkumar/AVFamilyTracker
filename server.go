@@ -324,7 +324,8 @@ func (s *server) loadPages() error {
 			kind = "text/javascript; charset=utf-8"
 		}
 		s.pages[name] = page{kind, b}
-		if name != "/index.html" && name != "/sw.js" {
+		// Pictures of food are kept on the phone once they were shown, not all at once.
+		if name != "/index.html" && name != "/sw.js" && !strings.HasPrefix(name, "/food/") {
 			names = append(names, name)
 		}
 		return nil
