@@ -1,5 +1,7 @@
 import { h, fill, icon, D, api, rows, byId, need, save, remove, labels, isParent, keep } from './base.js'
 import { t, tn, lang } from './texts.js'
+import { redraw, slideIn } from './motion.js'
+import { goodsPicture } from './dishes.js'
 import { form, sheet, toast, fail, empty, section, segments, partText, niceAmount, readPart, editLabels, undoable } from './ui.js'
 import { addToList, changeAmount, currentItems, pickItems } from './shopping.js'
 import { scan } from './scan.js'
@@ -46,8 +48,9 @@ export async function mealWeek(page) {
   let weeks = keep('meal-weeks') || 1
   from = from && from >= D.add(D.today(), -400) ? D.week(from) : D.week(D.today())
   const bars = h('div', { class: 'cal-bars' }), area = h('div'), side = h('aside', { class: 'recipe-side' })
-  page.body.append(bars, h('div', { class: 'meal-split' }, area, side))
-  const move = (n) => { from = D.add(from, n); draw() }
+  page.stage.append(bars)
+  page.body.append(h('div', { class: 'meal-split' }, area, side))
+  const move = (n) => { from = D.add(from, n); draw(); slideIn(area, n) }
   const now = h('button', { type: 'button', class: 'today', onclick: () => { from = D.week(D.today()); draw() } }, t('This week'))
   fill(page.actions, h('button', { type: 'button', class: 'round wide-only', 'aria-label': t('Print'), onclick: () => print() }, icon('print')), now, h('button', { type: 'button', class: 'round', 'aria-label': t('Earlier'), onclick: () => move(-7) }, icon('left')), h('button', { type: 'button', class: 'round', 'aria-label': t('Later'), onclick: () => move(7) }, icon('right')))
   page.head.querySelector('.back')?.setAttribute('href', '#/meals')
@@ -145,8 +148,10 @@ function matching(find) {
 // A picture that can't be loaded gives way to the drawing.
 const noPicture = () => h('span', { class: 'no-picture' }, icon('meals'))
 function picture(r, cls = '') {
-  if (!r.picture && !r.photo) return cls ? null : noPicture()
-  const img = h('img', { class: cls, src: r.picture ? '/api/pictures/' + r.picture : r.photo, alt: '', loading: 'lazy', onerror: () => img.replaceWith(cls === 'thumb' || !cls ? noPicture() : '') })
+  // A dish from the planner's ideas brings its photo along.
+  const photo = r.photo || r.idea && `/food/dishes/${r.idea}.webp`
+  if (!r.picture && !photo) return cls ? null : noPicture()
+  const img = h('img', { class: cls, src: r.picture ? '/api/pictures/' + r.picture : photo, alt: '', loading: 'lazy', onerror: () => img.replaceWith(cls === 'thumb' || !cls ? noPicture() : '') })
   return img
 }
 
@@ -156,7 +161,8 @@ export async function recipes(page) {
   let wide = false
   const area = h('div'), more = h('div', { class: 'fields filters' }), chosen = h('div', { class: 'filter wrap' })
   const input = h('input', { type: 'search', placeholder: t('Find a recipe or an ingredient'), 'aria-label': t('Find a recipe or an ingredient'), oninput: () => { f.find = input.value; draw() } })
-  page.body.append(h('div', { class: 'quick' }, input), more, area)
+  page.stage.append(h('div', { class: 'quick' }, input))
+  page.body.append(more, area)
   fill(page.actions, h('button', { type: 'button', class: 'round', 'aria-label': t('More filters'), onclick: () => { wide = !wide; filters(); draw() } }, icon('filter')),
     h('button', { type: 'button', class: 'round', 'aria-label': t('Take a recipe from a web page'), onclick: fetchRecipe }, icon('link')), isParent() && h('button', { type: 'button', class: 'round', 'aria-label': t('Categories'), onclick: () => editLabels('recipes', t('Categories')) }, icon('gear')))
   page.plus(t('New recipe'), () => editRecipe({}))
@@ -233,7 +239,8 @@ export async function pantry(page) {
   await need('pantry')
   const places = [['fridge', t('Fridge')], ['freezer', t('Freezer')], ['cupboard', t('Cupboard')], ['other', t('Other')]]
   const bars = h('div', { class: 'cal-bars' }), area = h('div')
-  page.body.append(bars, area)
+  page.stage.append(bars)
+  page.body.append(area)
   const lookUp = async (code) => { const r = await api('GET', 'barcode/' + code); if (r.problem) toast(t(r.problem)); else toast(r.from === 'family' ? t('Known from your pantry') : t('Found at Open Food Facts')); return r }
   const edit = (p) => {
     const name = {}, code = {}, amount = {}
@@ -270,11 +277,13 @@ export async function pantry(page) {
         toast(t('{name} is used up', p), { label: t('Buy again'), run: () => addToList([{ name: p.name, amount: '' }]).catch(fail) })
       } catch (e) { fail(e) }
     }
-    return h('div', { class: 'row' }, h('button', { type: 'button', class: 'grow', onclick: () => edit(p) }, h('b', {}, p.name), h('small', { class: n != null && n < 0 ? 'late' : n != null && n <= 3 ? 'soon' : '' }, n == null ? p.notes : n < 0 ? t('Past its date since {day}', { day: D.short(p.use_by) }) : t('Use by {day}', { day: D.near(p.use_by) }))),
+    const pic = goodsPicture(p.name)
+    return h('div', { class: 'row', 'data-key': p.id }, pic && h('span', { class: 'food' }, h('img', { src: pic, alt: '', loading: 'lazy' })), h('button', { type: 'button', class: 'grow', onclick: () => edit(p) }, h('b', {}, p.name), h('small', { class: n != null && n < 0 ? 'late' : n != null && n <= 3 ? 'soon' : '' }, n == null ? p.notes : n < 0 ? t('Past its date since {day}', { day: D.short(p.use_by) }) : t('Use by {day}', { day: D.near(p.use_by) }))),
       h('button', { type: 'button', class: 'round', 'aria-label': t('Put {name} on the shopping list', p), onclick: () => addToList([{ name: p.name, amount: '' }], false).catch(fail) }, icon('cart')),
       h('span', { class: 'count-up' }, h('button', { type: 'button', 'aria-label': t('Less of {name}', p), onclick: less }, '−'), p.amount && h('span', {}, p.amount), h('button', { type: 'button', 'aria-label': t('More of {name}', p), onclick: () => save('pantry', p.id, { amount: changeAmount(p.amount, 1) }).catch(fail) }, '+')))
   }
-  function draw() {
+  const draw = () => redraw(area, paint)
+  function paint() {
     fill(bars, segments([['', t('All')], ...places], place, (v) => { place = v; draw() }, t('Place')))
     const list = rows('pantry').filter((p) => !place || p.place === place)
     const hurry = rows('pantry').filter((p) => p.use_by && D.days(D.today(), p.use_by) <= 3).length

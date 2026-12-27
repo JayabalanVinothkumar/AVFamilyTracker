@@ -1,5 +1,8 @@
 import { h, fill, icon, rows, byId, need, load, save, remove, api, euro, state, labels, isParent } from './base.js'
 import { t, tn, lang } from './texts.js'
+import { redraw, tickOff, fly, party } from './motion.js'
+import { pal } from './pal.js'
+import { goodsPicture } from './dishes.js'
 import { form, sheet, ask, toast, fail, empty, editLabels, undoable } from './ui.js'
 import { products } from './products.js'
 import { connected } from './connections.js'
@@ -71,7 +74,10 @@ export default async function shopping(page) {
     fill(hints, [...hit(true), ...hit(false)].slice(0, 6).map((p) => h('button', { type: 'button', class: 'pill', onclick: () => { put((amount ? amount + ' ' : '') + p[0].toUpperCase() + p.slice(1)); input.focus() } }, icon('plus'), p[0].toUpperCase() + p.slice(1))))
   }
   const quick = h('form', { class: 'quick', onsubmit: (e) => { e.preventDefault(); put(input.value); input.focus() } }, input, h('button', { type: 'submit', class: 'round', 'aria-label': t('Add') }, icon('plus')))
-  page.body.append(bars, quick, hints, area)
+  // Everything that is ticked lands in this basket.
+  const basket = h('span', { class: 'basket', 'aria-hidden': 'true' }, icon('basket')), progress = h('div', {}), goes = h('div', { class: 'goes' }, progress, basket)
+  page.stage.append(bars, quick, hints, goes)
+  page.body.append(area)
   fill(page.actions, h('button', { type: 'button', class: 'today', onclick: () => { shop = !shop; draw() } }, t('In the shop')), h('button', { type: 'button', class: 'round', 'aria-label': t('Lists'), onclick: () => lists(page) }, icon('more')))
   const list = () => {
     if (!byId('shopping_lists', current)) current = (rows('shopping_lists').find((l) => !l.saved) || {}).id || ''
@@ -81,7 +87,18 @@ export default async function shopping(page) {
   const awake = async () => { try { screen = shop ? await navigator.wakeLock?.request('screen') : (await screen?.release(), null) } catch {} }
   page.cleanup(() => { shop = false; awake() })
 
-  function draw() {
+  function count(items, done) {
+    goes.hidden = !items.length
+    if (goes.hidden) return
+    const n = Math.min(items.length, 24), on = Math.round((done.length * n) / items.length)
+    let dashes = progress.querySelector('.dashes')
+    if (dashes?.childElementCount !== n) fill(progress, h('b', {}), dashes = h('div', { class: 'dashes', role: 'progressbar', 'aria-valuemin': '0', 'aria-label': t('In the basket') }, Array.from({ length: n }, () => h('i'))))
+    progress.firstChild.textContent = t('{a} of {b} in the basket', { a: done.length, b: items.length })
+    dashes.setAttribute('aria-valuemax', String(items.length)); dashes.setAttribute('aria-valuenow', String(done.length))
+    ;[...dashes.children].forEach((d, i) => d.classList.toggle('on', i < on))
+  }
+  const draw = () => redraw(area, paint)
+  function paint() {
     const l = list()
     document.getElementById('main').classList.toggle('in-shop', shop)
     if (!!screen !== shop) awake()
@@ -89,29 +106,37 @@ export default async function shopping(page) {
     const open = rows('shopping_lists').filter((x) => !x.saved)
     fill(bars, open.length > 1 && h('div', { class: 'filter' }, open.map((x) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(x.id === current), onclick: () => { current = x.id; localStorage.setItem(known, x.id); draw() } }, x.name, h('small', {}, String(rows('shopping_items').filter((i) => i.list === x.id && !i.done).length))))))
     quick.hidden = hints.hidden = !l || shop
+    goes.hidden = !l
     if (!l) return fill(area, empty('cart', t('No list yet'), t('Make a list, for example for groceries.'), h('button', { type: 'button', class: 'big', onclick: () => editList() }, t('New list'))))
     const items = rows('shopping_items').filter((i) => i.list === current)
     const left = items.filter((i) => !i.done), done = items.filter((i) => i.done)
+    count(items, done)
     const sum = (x) => x.reduce((s, i) => s + (i.price || 0), 0)
-    const groups = (from) => { const all = aisles(), home = (i) => (all.some(([a]) => a === i.aisle) ? i.aisle : i.aisle ? fallback() : aisleFor(i.name)); return all.map(([k, name]) => { const g = from.filter((i) => home(i) === k).sort((a, b) => !!a.done - !!b.done); return g.length ? h('section', { class: 'part aisle' }, h('h3', { class: 'day-name' }, name), h('div', { class: 'list' }, g.map(itemRow))) : null }) }
+    const groups = (from) => { const all = aisles(), home = (i) => (all.some(([a]) => a === i.aisle) ? i.aisle : i.aisle ? fallback() : aisleFor(i.name)); return all.map(([k, name]) => { const g = from.filter((i) => home(i) === k).sort((a, b) => !!a.done - !!b.done); return g.length ? h('section', { class: 'part aisle', 'data-key': k }, h('h3', { class: 'day-name' }, name), h('div', { class: 'list' }, g.map(itemRow))) : null }) }
     fill(area, !items.length ? empty('cart', t('The list is empty'), t('Write what you need above. Amounts are understood too.')) : [
-      shop && h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(items.length), 'aria-valuenow': String(done.length), 'aria-label': t('In the basket') }, h('span', { css: { width: (done.length * 100) / items.length + '%' } }), h('b', {}, t('{a} of {b} in the basket', { a: done.length, b: items.length }))),
       !shop && h('p', { class: 'calm' }, tn(left.length, '{n} thing to buy', '{n} things to buy')),
       shop ? groups(items) : groups(left),
-      !left.length && h('p', { class: 'calm' }, t('Everything is in the basket.')),
+      !left.length && h('div', { class: 'all-done' }, pal('cheer'), h('b', {}, t('Everything is in the basket.'))),
       sum(items) > 0 && h('p', { class: 'total' }, t('Still to pay about {a}, in the basket {b}', { a: euro(sum(left)), b: euro(sum(done)) })),
-      done.length ? h('section', { class: 'part' }, h('div', { class: 'part-head' }, h('h2', {}, shop ? '' : t('In the basket')), h('button', { type: 'button', class: 'link', onclick: clear }, t('Clear {n}', { n: done.length }))), !shop && h('div', { class: 'list' }, done.map(itemRow))) : null])
+      done.length ? h('section', { class: 'part', 'data-key': 'basket' }, h('div', { class: 'part-head' }, h('h2', {}, shop ? '' : t('In the basket')), h('button', { type: 'button', class: 'link', onclick: clear }, t('Clear {n}', { n: done.length }))), !shop && h('div', { class: 'list' }, done.map(itemRow))) : null])
   }
   const clear = async () => {
     if (state.offline) return toast(t('No connection. Try again when you are online.'))
     try { await api('POST', `shopping/${current}/clear`); await load('shopping_items', true); draw() } catch (e) { fail(e) }
   }
-  const itemRow = (i) => h('div', { class: 'row task buy' + (i.done ? ' done' : '') },
-    h('button', { type: 'button', class: 'tick', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': t('In the basket: {name}', i), onclick: () => save('shopping_items', i.id, { done: !i.done }) }, icon('check')),
-    h('button', { type: 'button', class: 'grow', onclick: () => (shop ? save('shopping_items', i.id, { done: !i.done }) : editItem(i)) }, h('b', {}, i.name), (i.notes || i.price > 0) && h('small', {}, [i.notes, i.price > 0 && euro(i.price)].filter(Boolean).join(', '))),
+  const toBasket = (i, row) => {
+    const done = () => save('shopping_items', i.id, { done: !i.done })
+    if (i.done) return done()
+    const tick = row.querySelector('.tick'), last = rows('shopping_items').filter((x) => x.list === i.list && !x.done).length === 1
+    if (!tick.dataset.busy) fly(tick.querySelector('.food') || tick.querySelector('.icon'), basket, () => last && party(basket))
+    tickOff(tick, done)
+  }
+  const itemRow = (i) => { const pic = goodsPicture(i.name); return h('div', { class: 'row task buy' + (i.done ? ' done' : ''), 'data-key': i.id },
+    h('button', { type: 'button', class: 'tick' + (pic ? ' pictured' : ''), role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': t('In the basket: {name}', i), onclick: (e) => toBasket(i, e.currentTarget.parentElement) }, pic && h('span', { class: 'food' }, h('img', { src: pic, alt: '', loading: 'lazy' })), icon('check')),
+    h('button', { type: 'button', class: 'grow', onclick: (e) => (shop ? toBasket(i, e.currentTarget.parentElement) : editItem(i)) }, h('b', {}, i.name), (i.notes || i.price > 0) && h('small', {}, [i.notes, i.price > 0 && euro(i.price)].filter(Boolean).join(', '))),
     !shop && i.done && connected('homebox') && h('button', { type: 'button', class: 'round', 'aria-label': t('Add {name} to the inventory', i), title: t('Add to the inventory'), onclick: async () => { try { await api('POST', 'inventory', { name: i.name, quantity: parseFloat(i.amount) || 1 }); toast(t('{name} is in Homebox now.', i)) } catch (e) { fail(e) } } }, icon('pantry')),
     shop || i.done ? i.amount && h('span', { class: 'amount-tag' }, i.amount)
-      : h('span', { class: 'count-up' }, i.amount && h('button', { type: 'button', 'aria-label': t('Less of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, -1) }) }, '−'), i.amount && h('span', {}, i.amount), h('button', { type: 'button', 'aria-label': t('More of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, 1) }) }, '+')))
+      : h('span', { class: 'count-up' }, i.amount && h('button', { type: 'button', 'aria-label': t('Less of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, -1) }) }, '−'), i.amount && h('span', {}, i.amount), h('button', { type: 'button', 'aria-label': t('More of {name}', i), onclick: () => save('shopping_items', i.id, { amount: changeAmount(i.amount, 1) }) }, '+'))) }
   page.live(['shopping_items', 'shopping_lists', 'labels'], draw)
   page.add = () => input.focus()
 }

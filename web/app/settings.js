@@ -94,11 +94,11 @@ export default async function settings(page) {
   function look() {
     const l = window.look.get()
     const pick = (label, key, options) => h('div', { class: 'row stack' }, h('span', {}, label), segments(options, l[key] || options[0][0], (v) => { window.look.set({ [key]: v === options[0][0] ? undefined : v }); draw() }, label))
-    const accents = [['', t('Coral')], ['blue', t('Blue')], ['green', t('Green')], ['violet', t('Violet')], ['orange', t('Orange')], ['slate', t('Grey')], ...(window.look.phone().colors ? [['phone', t('Like the phone')]] : [])]
+    const accents = [['', t('A colour for every page')], ['coral', t('Coral')], ['blue', t('Blue')], ['green', t('Green')], ['violet', t('Violet')], ['orange', t('Orange')], ['slate', t('Grey')], ...(window.look.phone().colors ? [['phone', t('Like the phone')]] : [])]
     const prefs = async (v) => { state.hello.prefs = await api('PATCH', 'me', v); announce('hello') }
     return section(t('Look'), h('span', { class: 'count' }, t('for this device')), h('div', { class: 'list' },
       pick(t('Light or dark'), 'theme', [['auto', t('Like the device')], ['light', t('Light')], ['dark', t('Dark')]]),
-      h('div', { class: 'row stack' }, h('span', {}, t('Colour')), h('div', { class: 'swatches' }, accents.map(([k, name]) => h('button', { type: 'button', class: 'swatch accent-' + (k || 'coral'), 'aria-label': name, title: name, 'aria-pressed': String((l.accent || '') === k), onclick: () => { window.look.set({ accent: k || undefined }); draw() } })))),
+      h('div', { class: 'row stack' }, h('span', {}, t('Colour')), h('div', { class: 'swatches' }, accents.map(([k, name]) => h('button', { type: 'button', class: 'swatch accent-' + (k || 'rooms'), 'aria-label': name, title: name, 'aria-pressed': String((l.accent || '') === k), onclick: () => { window.look.set({ accent: k || undefined }); draw() } })))),
       pick(t('Text'), 'size', [['normal', t('Normal')], ['large', t('Large')]]), pick(t('Corners'), 'corners', [['round', t('Round')], ['square', t('Square')]]), pick(t('Spacing'), 'density', [['auto', t('Automatic')], ['compact', t('Tight')], ['roomy', t('Roomy')]]),
       app === 'family' && h('div', { class: 'wide-only' }, pick(t('Menu'), 'nav', [['side', t('Full')], ['left', t('Left')], ['right', t('Right')], ['bottom', t('Bottom')]])),
       Object.keys(languages).length > 1 && h('label', { class: 'row' }, h('span', { class: 'grow' }, t('Language')), h('select', { class: 'plain', onchange: async (e) => { try { await prefs({ language: e.target.value }); localStorage.setItem('language', e.target.value); location.reload() } catch (err) { fail(err) } } }, Object.entries(languages).map(([k, [name]]) => h('option', { value: k, selected: k === lang.code }, name)))),

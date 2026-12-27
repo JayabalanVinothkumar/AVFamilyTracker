@@ -26,6 +26,7 @@ Written from scratch. It shares no code with any other family app, and this bran
 | `backup.go` | Nightly backups (30 days) and restore |
 | `web/` | The screens. All texts go through `t()`, see `web/app/texts.js` |
 | `web/app/planner.js`, `dishes.js` | The meal planner of one day: dish ideas, daily total, shopping, cooking. Pictures in `web/food/` |
+| `web/app/motion.js`, `pal.js` | Movement that shows what happened, and the little house. Each part of the app is a room with its own colours, see the start of `style.css` |
 | `deploy/` | Installer, update with automatic way back, Caddy |
 
 ## Try it

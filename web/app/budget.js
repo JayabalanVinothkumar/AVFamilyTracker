@@ -1,5 +1,6 @@
 import { h, fill, svg, icon, D, api, rows, byId, need, load, save, remove, euro, euroShort, isParent, person, keep, announce, shows } from './base.js'
 import { t, tn } from './texts.js'
+import { slideIn, running, grow } from './motion.js'
 import { form, sheet, ask, toast, fail, empty, section, face, segments } from './ui.js'
 
 let month = ''
@@ -10,9 +11,11 @@ export default async function budget(page) {
   await need('accounts', 'budget_categories', 'regular_payments', 'kakeibo')
   let sum = null, all = []
   const bars = h('div', { class: 'cal-bars' }), area = h('div')
-  page.body.append(bars, area)
+  const top = h('div')
+  page.stage.append(bars, top)
+  page.body.append(area)
   const get = async () => { [sum, all] = await Promise.all([api('GET', 'money?month=' + month), api('GET', `c/transactions?from=${month}-01&to=${month}-31`)]) }
-  const go = async (m) => { month = m; try { await get(); draw() } catch (e) { fail(e) } }
+  const go = async (m) => { const way = Math.sign(m.localeCompare(month)); month = m; try { await get(); draw(); slideIn(area, way) } catch (e) { fail(e) } }
   fill(page.actions, h('button', { type: 'button', class: 'round', 'aria-label': t('Earlier'), onclick: () => go(D.months(month + '-01', -1).slice(0, 7)) }, icon('left')), h('button', { type: 'button', class: 'round', 'aria-label': t('Later'), onclick: () => go(D.months(month + '-01', 1).slice(0, 7)) }, icon('right')))
   if (isParent()) page.plus(t('New booking'), () => editBooking({}))
 
@@ -20,11 +23,15 @@ export default async function budget(page) {
     page.title.textContent = D.month(month)
     const m = sum.months[11], left = m.in - m.out
     fill(bars, segments([['month', t('Month')], ['analysis', t('Analysis')], ['kakeibo', 'Kakeibo']], view, (v) => { view = v; keep('budget-view', v); draw() }, t('View')))
-    if (view === 'kakeibo') return fill(area, kakeibo())
+    fill(top)
+    if (view === 'kakeibo') { const all = [kakeibo()].flat(); if (all[0].classList.contains('sums')) top.append(all.shift()); return fill(area, all) }
     if (view === 'analysis') return fill(area, where(), year(), byPerson())
     const over = rows('budget_categories').filter((c) => c.type === 'out' && c.month_limit && (sum.categories[c.id] || 0) >= c.month_limit * 0.8)
+    // How much of what came in is gone already.
+    const part = m.in ? Math.min(1, m.out / m.in) : m.out ? 1 : 0
+    fill(top, h('div', { class: 'sums' }, h('div', {}, h('small', {}, t('Spent')), running('spent', m.out, euro, h('strong'))), h('div', {}, h('small', {}, t('Received')), h('b', {}, euro(m.in))), h('div', {}, h('small', {}, left < 0 ? t('Short by') : t('Left over')), h('b', {}, euro(Math.abs(left))))),
+      h('div', { class: 'spent' + (left < 0 ? ' over' : ''), 'aria-hidden': 'true' }, grow(h('span'), 'spent', part)))
     fill(area,
-      h('div', { class: 'sums' }, h('div', {}, h('small', {}, t('Spent')), h('strong', {}, euro(m.out))), h('div', {}, h('small', {}, t('Received')), h('b', {}, euro(m.in))), h('div', {}, h('small', {}, left < 0 ? t('Short by') : t('Left over')), h('b', {}, euro(Math.abs(left))))),
       h('div', { class: 'flow' }, [[t('At the start'), sum.opening], [sum.day === D.today() ? t('Today') : t('On {day}', { day: D.short(sum.day) }), sum.total], [t('End of the month'), sum.forecast, true]].map(([name, v, guess]) => h('div', { class: guess ? 'guess' : '' }, h('small', {}, name), h('b', { class: v < 0 ? 'late' : '' }, euro(v))))),
       over.length > 0 && h('div', { class: 'alert' }, icon('bell'), h('div', {}, over.map((c) => { const s = sum.categories[c.id]; return h('p', {}, s > c.month_limit ? t('{name}: {a} over the limit of {b}', { name: c.name, a: euro(s - c.month_limit), b: euro(c.month_limit) }) : t('{name}: {n} % of the limit used', { name: c.name, n: Math.round((s * 100) / c.month_limit) })) }))),
       toCome(), bookings(), accounts(), regular())
@@ -79,7 +86,7 @@ export default async function budget(page) {
       const share = l.limit ? Math.min(1, l.spent / l.limit) : l.spent / most
       return h('div', { class: 'meter' + (over ? ' over' : near ? ' near' : '') + (l.limit ? ' has-limit' : '') },
         h('span', { class: 'name' }, l.name), h('span', { class: 'value' }, euro(l.spent)),
-        h('span', { class: 'track' }, h('span', { css: { width: Math.max(1, share * 100) + '%' } })),
+        h('span', { class: 'track' }, grow(h('span'), 'cat/' + l.name, Math.max(0.01, share))),
         l.limit > 0 && h('small', {}, over ? t('{a} over the limit of {b}', { a: euro(l.spent - l.limit), b: euro(l.limit) }) : t('{a} left of {b}', { a: euro(l.limit - l.spent), b: euro(l.limit) })))
     })))
   }
@@ -94,12 +101,14 @@ export default async function budget(page) {
     say(sum.months[11])
     const left = 40, band = (W - left) / 12, wide = 9
     const column = (x, v, cls) => { const hgt = base - y(v), r = Math.min(4, hgt); return v ? svg('path', { class: cls, d: `M${x} ${base}V${y(v) + r}q0 ${-r} ${r} ${-r}h${wide - 2 * r}q${r} 0 ${r} ${r}V${base}Z` }) : null }
-    const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': t('Received and spent in the last twelve months') },
+    const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart new', role: 'img', 'aria-label': t('Received and spent in the last twelve months') },
       [0, 0.5, 1].map((k) => [svg('line', { class: 'grid', x1: left, x2: W, y1: y(nice * k), y2: y(nice * k) }), svg('text', { x: left - 6, y: y(nice * k) + 3.5, 'text-anchor': 'end' }, euroShort(nice * k))]).flat(),
       sum.months.map((x, i) => {
         const at = left + band * i + (band - wide * 2 - 2) / 2
-        return svg('g', { class: 'month-bars' + (i === 11 ? ' is-day' : ''), tabindex: '0', role: 'button', 'aria-label': D.month(x.month), onpointerenter: () => say(x), onfocus: () => say(x), onclick: () => go(x.month), onkeydown: (e) => { if (e.key === 'Enter') go(x.month) } },
+        const bars = svg('g', { class: 'month-bars' + (i === 11 ? ' is-day' : ''), tabindex: '0', role: 'button', 'aria-label': D.month(x.month), onpointerenter: () => say(x), onfocus: () => say(x), onclick: () => go(x.month), onkeydown: (e) => { if (e.key === 'Enter') go(x.month) } },
           svg('rect', { x: left + band * i, y: 0, width: band, height: H, class: 'hit' }), column(at, x.in, 'in'), column(at + wide + 2, x.out, 'out'), svg('text', { x: left + band * (i + 0.5), y: H - 14, 'text-anchor': 'middle' }, D.fmt(x.month + '-01', { month: 'narrow' })))
+        bars.style.setProperty('--i', i)
+        return bars
       }))
     return section(t('Twelve months'), null, h('div', { class: 'legend' }, h('span', { class: 'in' }, t('Received')), h('span', { class: 'out' }, t('Spent'))), chart, note)
   }

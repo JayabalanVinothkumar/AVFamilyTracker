@@ -1,6 +1,7 @@
 // Week plan, notes, posts, contacts, notifications and the family itself.
 import { h, fill, icon, D, api, rows, byId, need, load, save, remove, colorOf, person, persons, isParent, weekdays, me, colors, announce, state } from './base.js'
 import { t, tn } from './texts.js'
+import { slideIn } from './motion.js'
 import { form, sheet, ask, choose, toast, fail, empty, face, faces, peopleFilter, section, segments, undoable } from './ui.js'
 // ---- Week plan ----
 
@@ -29,9 +30,10 @@ export async function week(page) {
   await need('week_plan')
   at ||= D.today()
   const bars = h('div', { class: 'cal-bars' }), area = h('div', { class: 'plan' })
-  page.body.append(bars, area)
+  page.stage.append(bars)
+  page.body.append(area)
   let items = [], loaded = ''
-  const go = (d) => { at = d; draw() }
+  const go = (d) => { const way = Math.sign(d.localeCompare(at)); at = d; draw(); slideIn(area, way) }
   const now = h('button', { type: 'button', class: 'today', onclick: () => go(D.today()) }, t('This week'))
   fill(page.actions, now, h('button', { type: 'button', class: 'round', 'aria-label': t('Earlier'), onclick: () => go(D.add(at, -7)) }, icon('left')), h('button', { type: 'button', class: 'round', 'aria-label': t('Later'), onclick: () => go(D.add(at, 7)) }, icon('right')))
 

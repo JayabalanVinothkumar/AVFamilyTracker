@@ -1,6 +1,8 @@
 // Parts used on many pages: sheets, forms, lists, messages.
 import { h, fill, icon, D, euroPlain, cents, api, rows, colors, colorOf, currencySign, weekdays, labels, save, remove } from './base.js'
 import { t, tn } from './texts.js'
+import { slideMark, slideAway } from './motion.js'
+import { pal } from './pal.js'
 
 export function toast(text, action) {
   document.querySelector('.toast')?.remove()
@@ -19,11 +21,13 @@ export const fail = (err) => { if (!(err instanceof Error && 'code' in err)) con
 
 export function sheet(title, build, { onclose, action } = {}) {
   const body = h('div', { class: 'sheet-body' })
-  const close = () => dialog.close()
-  const head = h('header', { class: 'sheet-head' }, h('button', { type: 'button', class: 'round', 'aria-label': t('Close'), onclick: close }, icon('close')), h('h2', {}, title), action || h('span', { class: 'round-gap' }))
+  const head = h('header', { class: 'sheet-head' }, h('button', { type: 'button', class: 'round', 'aria-label': t('Close'), onclick: () => close() }, icon('close')), h('h2', {}, title), action || h('span', { class: 'round-gap' }))
   const dialog = h('dialog', { class: 'sheet', 'aria-label': title }, head, body)
   dialog.addEventListener('click', (e) => { if (e.target === dialog && !dialog.dataset.changed) close() })
-  dialog.addEventListener('close', () => { dialog.remove(); onclose?.() })
+  let seen = null // where the sheet was, for the way down
+  const close = () => { seen = dialog.getBoundingClientRect(); dialog.close() }
+  dialog.addEventListener('cancel', () => { seen = dialog.getBoundingClientRect() })
+  dialog.addEventListener('close', () => { dialog.remove(); if (seen) slideAway(dialog, seen); onclose?.() })
   document.body.append(dialog)
   build(body, close, dialog)
   dialog.showModal()
@@ -59,12 +63,16 @@ export const faces = (list) => list.length ? h('span', { class: 'faces' }, list.
 
 // ---- Pages ----
 
-export const empty = (iconName, title, detail, button) => h('div', { class: 'empty' }, icon(iconName), h('h3', {}, title), detail && h('p', {}, detail), button)
+export const empty = (iconName, title, detail, button) => h('div', { class: 'empty' }, pal('wave', iconName), h('h3', {}, title), detail && h('p', {}, detail), button)
 /** A page that needs a parent's rights says so instead of showing nothing. */
 export const parentsOnly = () => empty('people', t('Only for parents'), t('A parent can look at this and change it.'))
-export const section = (title, extra, ...content) => h('section', { class: 'part' }, h('div', { class: 'part-head' }, h('h2', {}, title), extra), content)
+export const section = (title, extra, ...content) => h('section', { class: 'part', 'data-key': typeof title === 'string' ? title : null }, h('div', { class: 'part-head' }, h('h2', {}, title), extra), content)
 export function segments(options, value, onpick, label) {
-  return h('div', { class: 'segments', role: 'group', 'aria-label': label || '' }, options.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => onpick(v) }, text)))
+  const chosen = options.findIndex(([v]) => v === value), was = segments.tapped
+  const box = h('div', { class: 'segments', role: 'group', 'aria-label': label || '' }, options.map(([v, text], i) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => { segments.tapped = { label, from: chosen, to: i }; onpick(v); segments.tapped = null } }, text)))
+  // Drawn again because of a tap: the mark slides over from the last choice.
+  if (was && was.label === label && was.to === chosen) queueMicrotask(() => slideMark(box.children[chosen], box.children[was.from]))
+  return box
 }
 export function peopleFilter(value, onpick, extra = []) {
   const list = rows('people')
@@ -116,7 +124,7 @@ const types = {
     let value = v ?? f.options[0]?.[0] ?? ''
     if (f.options.length <= (f.most || 4) && !f.menu) {
       const box = h('div', { id: f.id, class: 'segments', role: 'group', 'aria-label': f.label })
-      const draw = () => fill(box, f.options.map(([k, text]) => h('button', { type: 'button', 'aria-pressed': String(k === value), onclick: () => { value = k; draw(); f.changed?.(k) } }, text)))
+      const draw = () => fill(box, f.options.map(([k, text]) => h('button', { type: 'button', 'aria-pressed': String(k === value), onclick: () => { const at = (x) => box.children[f.options.findIndex(([o]) => o === x)], old = value; value = k; draw(); slideMark(at(k), at(old)); f.changed?.(k) } }, text)))
       draw()
       return { el: labelled(f, box, true), read: () => value }
     }
