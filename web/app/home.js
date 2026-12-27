@@ -1,10 +1,11 @@
 // Home: today's date as the title, then a window for every person, lit when
 // their day has something in it. Below are the blocks each person has chosen.
 // It starts with what is planned, not with a greeting or a row of figures.
-import { h, fill, icon, D, api, rows, need, colorOf, euro, euroShort, shows, state, keep, announce, person } from './base.js'
-import { t, tn } from './texts.js'
-import { face, section, segments, sheet, toast, fail } from './ui.js'
-import { itemRow } from './calendar.js'
+import { h, fill, icon, D, api, rows, need, colorOf, euro, euroShort, shows, state, keep, announce, person, persons } from './base.js'
+import { t, tn, lang } from './texts.js'
+import { redraw } from './motion.js'
+import { face, faces, section, segments, sheet, toast, fail } from './ui.js'
+import { itemRow, showItem, titleOf } from './calendar.js'
 import { taskRow, dueOrder, isOpen, isLate } from './tasks.js'
 import { slots, showRecipe } from './food.js'
 import { planOn, planRow, sortedNotes, noteCard, editNote, postCard } from './around.js'
@@ -36,7 +37,8 @@ export default async function home(page) {
   const house = h('div', { class: 'house' }), rooms = h('div', { class: 'rooms' })
   page.title.textContent = D.fmt(today, { weekday: 'long', day: 'numeric', month: 'long' })
   page.actions.append(h('a', { class: 'round bell', href: '#/news', 'aria-label': t('Notifications') }, icon('bell'), h('span', { class: 'badge', 'data-badge': '', hidden: !state.news }, String(state.news || ''))))
-  page.body.append(house, rooms, h('button', { type: 'button', class: 'link arrange', onclick: arrange }, t('Arrange this page')))
+  page.stage.append(house)
+  page.body.append(rooms, h('button', { type: 'button', class: 'link arrange', onclick: arrange }, t('Arrange this page')))
   const parts = {
     numbers: () => numbers(items, money, today), limits: () => limits(money),
     agenda: () => agenda(items, today, span, (v) => { span = v; keep('home-agenda', v); draw() }),
@@ -45,7 +47,11 @@ export default async function home(page) {
     post: () => { const p = rows('posts').slice().sort((a, b) => b.created_at - a.created_at)[0]; return p && section(t('Latest post'), h('a', { class: 'link', href: '#/posts' }, t('All posts')), postCard(p)) },
   }
   const draw = () => {
-    fill(house, wall(items.filter((i) => i.start.slice(0, 10) <= today && i.end.slice(0, 10) >= today)))
+    const now = items.filter((i) => i.start.slice(0, 10) <= today && i.end.slice(0, 10) >= today)
+    fill(house, wall(now), nextUp(now))
+    redraw(rooms, paint)
+  }
+  const paint = () => {
     const all = blocks(), chosen = order().filter((b) => b.on && (!all[b.id][1] || shows(all[b.id][1]))).map((b) => b.id)
     // Two columns on a wide screen: the blocks go left and right in turn.
     const cols = [h('div', {}), h('div', {})], top = h('div', { class: 'rooms-top' })
@@ -74,8 +80,20 @@ function arrange() {
   })
 }
 
+// The next thing today that has a time. It is the one bright bar of the page.
+function nextUp(todays) {
+  const now = D.now(), i = todays.filter((x) => !x.all_day && x.kind !== 'birthday' && x.end > now && x.start.slice(0, 10) === now.slice(0, 10)).sort((a, b) => (a.start <= now) - (b.start <= now) || a.start.localeCompare(b.start))[0]
+  if (!i) return null
+  const min = D.minutes(i.start) - D.minutes(now), f = new Intl.RelativeTimeFormat(lang.locale)
+  const when = min <= 0 ? t('until {time}', { time: i.end.slice(11) }) : min < 60 ? f.format(min, 'minute') : f.format(Math.round(min / 60), 'hour')
+  return h('div', { class: 'house-next' }, h('button', { type: 'button', class: 'next-up', onclick: () => showItem(i) }, h('time', {}, i.start.slice(11)), h('span', { class: 'grow' }, h('b', {}, titleOf(i)), h('small', {}, when)), faces(persons(i.people))))
+}
+
+// Windows whose light was on before stay on; new ones are switched on in turn.
+const lights = new Set()
 function wall(todays) {
   const now = D.now()
+  let turn = 0
   const windows = rows('people').map((p) => {
     const mine = todays.filter((i) => i.kind !== 'birthday' && i.people.includes(p.id))
     const due = rows('tasks').filter((x) => isOpen(x) && x.due && x.due <= now.slice(0, 10) && x.people.includes(p.id))
@@ -84,7 +102,9 @@ function wall(todays) {
     const birthday = todays.find((i) => i.kind === 'birthday' && i.id === p.id)
     const lit = birthday || next || plan || due.length
     const line = birthday ? t('Turns {n} today', { n: birthday.age }) : next ? (next.all_day ? next.title : `${next.start.slice(11)} ${next.title}`) : plan ? `${plan.starts} ${plan.title}` : due.length ? tn(due.length, '{n} task', '{n} tasks') : t('Free')
-    return h('a', { class: 'window' + (lit ? ' lit' : ''), href: `#/calendar/${now.slice(0, 10)}/${p.id}`, css: { '--c': colorOf(p) } }, h('span', { class: 'pane' }, face(p, 'large')), h('b', {}, p.name), h('small', {}, line))
+    const fresh = lit && !lights.has(p.id)
+    if (lit) lights.add(p.id); else lights.delete(p.id)
+    return h('a', { class: 'window' + (lit ? ' lit' : '') + (fresh ? ' switched' : ''), href: `#/calendar/${now.slice(0, 10)}/${p.id}`, css: { '--c': colorOf(p), '--i': turn++ } }, h('span', { class: 'pane' }, face(p, 'large')), h('b', {}, p.name), h('small', {}, line))
   })
   return h('div', { class: 'windows' }, windows)
 }

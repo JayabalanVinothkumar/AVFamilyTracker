@@ -156,7 +156,8 @@ export async function where(page) {
   const area = h('div')
   let timer, asked = 0
   const input = h('input', { type: 'search', placeholder: t('For example drill'), 'aria-label': t('What are you looking for?'), autocomplete: 'off', oninput: () => { clearTimeout(timer); timer = setTimeout(look, 350) } })
-  page.body.append(h('form', { class: 'quick', onsubmit: (e) => { e.preventDefault(); look() } }, input, h('button', { type: 'submit', class: 'round', 'aria-label': t('Search') }, icon('search'))), area)
+  page.stage.append(h('form', { class: 'quick', onsubmit: (e) => { e.preventDefault(); look() } }, input, h('button', { type: 'submit', class: 'round', 'aria-label': t('Search') }, icon('search'))))
+  page.body.append(area)
   const start = () => fill(area, empty('search', t('What are you looking for?'), t('Homebox knows where it is kept.')))
   async function look() {
     const q = input.value.trim(), mine = ++asked

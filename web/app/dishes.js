@@ -101,3 +101,5 @@ export function foodPicture(name) {
   }
   return null
 }
+/** The same for what is bought or kept, where names come in the plural: Apples, Grapes. */
+export const goodsPicture = (name) => foodPicture(name) || foodPicture(name.replace(/s$/i, ''))

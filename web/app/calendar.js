@@ -1,5 +1,6 @@
 import { h, fill, icon, D, api, app, rows, byId, newId, need, load, save, remove, persons, person, colorOf, announce, isParent, shows, euro } from './base.js'
 import { t, tn } from './texts.js'
+import { slideIn } from './motion.js'
 import { form, sheet, ask, choose, toast, fail, faces, face, segments, peopleFilter, empty, section, reminderText } from './ui.js'
 import { taskRow, editTask } from './tasks.js'
 
@@ -169,7 +170,8 @@ export default async function calendar(page) {
   const area = h('div', { class: 'calendar' }), bars = h('div', { class: 'cal-bars' }), found = h('div')
   const input = h('input', { type: 'search', placeholder: t('Find an event'), 'aria-label': t('Find an event'), enterkeyhint: 'search', oninput: () => { clearTimeout(input.timer); input.timer = setTimeout(find, 250) } })
   const seek = h('div', { class: 'quick', hidden: true }, input, h('button', { type: 'button', class: 'round', 'aria-label': t('Close the search'), onclick: () => search(false) }, icon('close')))
-  page.body.append(seek, bars, area, found)
+  page.stage.append(seek, bars)
+  page.body.append(area, found)
   let all = null
   const search = (on) => { seek.hidden = !on; bars.hidden = area.hidden = on; fill(found); input.value = ''; if (on) input.focus() }
   // Searches a year back and a year ahead, in the titles, places and notes.
@@ -183,7 +185,7 @@ export default async function calendar(page) {
     fill(found, h('p', { class: 'calm', role: 'status' }, tn(hits.length, '{n} event found', '{n} events found')), next.length > 0 && show(next), past.length > 0 && section(t('Past'), null, show(past)))
   }
   const go = (d) => { day = d; refresh() }
-  const step = (n) => go(view === 'week' ? D.add(day, 7 * n) : view === 'month' ? (() => { const m = D.months(day, n); return m.slice(0, 7) === D.today().slice(0, 7) ? D.today() : m })() : D.months(day, n))
+  const step = (n) => { go(view === 'week' ? D.add(day, 7 * n) : view === 'month' ? (() => { const m = D.months(day, n); return m.slice(0, 7) === D.today().slice(0, 7) ? D.today() : m })() : D.months(day, n)); slideIn(area, n) }
   fill(page.actions, h('button', { type: 'button', class: 'round', 'aria-label': t('Find an event'), onclick: () => search(seek.hidden) }, icon('search')), h('button', { type: 'button', class: 'today', onclick: () => go(D.today()) }, t('Today')),
     h('button', { type: 'button', class: 'round', 'aria-label': t('Earlier'), onclick: () => step(-1) }, icon('left')), h('button', { type: 'button', class: 'round', 'aria-label': t('Later'), onclick: () => step(1) }, icon('right')),
     app === 'calendar' && h('a', { class: 'round narrow', href: '#/settings', 'aria-label': t('Settings') }, icon('gear')))
