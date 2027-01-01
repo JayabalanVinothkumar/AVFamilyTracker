@@ -2,3 +2,15 @@ dist/
 data/
 *.db
 *.db-*
+
+# secrets and signing keys
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.keystore
+*.jks
+*.pem
+*.p12
+*.key
+.dev.vars
